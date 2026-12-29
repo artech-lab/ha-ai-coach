@@ -97,8 +97,8 @@ variabili:
 | `instructions` | Le istruzioni aggiuntive |
 
 La risposta è sempre strutturata come `summary`, `score` (5-100), `tips` (3-5) e `confidence` (1-10), quindi
-descrivi questi quattro elementi nel prompt. Un quinto campo facoltativo, `limits`, viene chiesto
-dall'integrazione stessa e dà la soglia dei valori citati nel testo: non devi aggiungere nulla al template. Esempio: [`examples/prompt_template.jinja`](examples/prompt_template.jinja).
+descrivi questi quattro elementi nel prompt. Un quinto campo, `key_values`, viene chiesto
+dall'integrazione stessa: i valori citati nel testo con il nome del sensore e la soglia. Non devi aggiungere nulla al template. Esempio: [`examples/prompt_template.jinja`](examples/prompt_template.jinja).
 
 ## Entità
 
@@ -173,8 +173,10 @@ Da sapere:
 
 - I motori di sintesi vocale non comunicano quando pronunciano ciascuna parola: le parole illuminate seguono una
   stima, che riparte da zero a ogni messaggio e può essere un po' in anticipo o in ritardo.
-- Un valore viene collegato solo quando corrisponde a un sensore senza dubbi (stesso valore, stessa unità, e il
-  testo dice quale); altrimenti resta testo normale. I limiti sono suggeriti dall'AI, non da una norma.
+- Le unità si leggono per intero in italiano, inglese e tedesco: "1,1 L" sulla card diventa "1,1 litri" per la
+  voce. Nelle altre lingue il testo viene inviato com'è.
+- L'AI indica da quale sensore viene ogni valore e l'integrazione controlla che il sensore avesse davvero quel
+  valore. Un valore viene collegato solo se non ci sono dubbi; altrimenti resta testo normale. I limiti sono suggeriti dall'AI, non da una norma.
 - Dopo l'aggiornamento dalla 1.x i valori colorati compaiono dalla prossima analisi. Serve un coach: con le altre
   due fonti qui sotto la card parla, ma senza valori colorati.
 

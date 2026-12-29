@@ -6,6 +6,27 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-29
+
+### Added
+
+- The voice reads units in full ("1.1 L" becomes "1.1 litres"), numbers, minus signs and ranges as they are
+  spoken, in English, Italian and German. The text on the card does not change.
+
+### Changed
+
+- The AI now lists the values it cites with the name of their sensor (field `key_values`, in place of `limits`),
+  so that values are found in the tips too, also when the sensor has a name in another language, when the unit is
+  converted (kW and W) or written in full. Each one is still checked against the real value of the sensor.
+- The default prompt asks for digits, unit symbols and accented letters. The same request reaches the AI with
+  your own prompt template too.
+- Lighter text in the voice layout.
+
+### Fixed
+
+- Accented letters lost or damaged in the answer of the AI are repaired before they are shown, sent and read:
+  wrong encodings in every language, and in Italian also "e'", "perche'" and common words without the accent.
+
 ## [2.0.0] - 2026-12-29
 
 **The default layout of the card changes.** Cards without a `layout` option, that is every card that showed

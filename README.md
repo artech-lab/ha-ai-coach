@@ -95,8 +95,8 @@ rendered as a Jinja template at every analysis, with every Home Assistant functi
 | `instructions` | The extra instructions |
 
 The answer is always structured as `summary`, `score` (5-100), `tips` (3-5) and `confidence` (1-10), so
-describe those four in your prompt. A fifth, optional field, `limits`, is requested by the integration itself
-and gives the threshold of the values cited in the text; nothing to add to your template. Example: [`examples/prompt_template.jinja`](examples/prompt_template.jinja).
+describe those four in your prompt. A fifth field, `key_values`, is requested by the integration itself: the
+values cited in the text with the name of their sensor and the threshold; nothing to add to your template. Example: [`examples/prompt_template.jinja`](examples/prompt_template.jinja).
 
 ## Entities
 
@@ -171,8 +171,10 @@ Good to know:
 
 - Text-to-speech engines do not tell when each word is spoken: the highlighted words follow an estimate, which
   starts afresh at every message and can be slightly early or late.
-- A value is linked only when it matches one sensor without doubt (same value, same unit, and the text says
-  which one); otherwise it stays plain text. The limits are suggested by the AI, not by a standard.
+- Units are read in full in English, Italian and German: "1.1 L" on the card is "1.1 litres" for the voice. In
+  the other languages the text is sent as it is.
+- The AI says which sensor each value comes from, and the integration checks that the sensor really had that
+  value. A value is linked only when there is no doubt; otherwise it stays plain text. The limits are suggested by the AI, not by a standard.
 - After updating from 1.x, coloured values appear from the next analysis. They need a coach: with the two other
   sources below the card speaks, but has no coloured values.
 
