@@ -366,7 +366,7 @@ for (const color of ["red", "yellow", "purple", "light-blue"]) for (const dark o
 /* A few pages at a time: the voices are real time. */
 const only = process.argv[2], queue = tests.filter((t) => !only || t.name.includes(only));
 let failed = 0;
-await Promise.all(Array.from({ length: 5 }, async () => { while (queue.length) if (!(await one(queue.shift()))) failed++; }));
+await Promise.all(Array.from({ length: 8 }, async () => { while (queue.length) if (!(await one(queue.shift()))) failed++; }));
 await browser.close();
 console.log(failed ? failed + " failed" : "all passed");
 process.exit(failed ? 1 : 0);

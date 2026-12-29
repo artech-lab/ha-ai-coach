@@ -48,17 +48,6 @@ function demoStates() {
     "sensor.water_today": s(1.1, "Water today", "L")
   };
 }
-/* A smooth day of indoor temperature for the sparkline. */
-function demoHistory(now) {
-  const rows = [];
-  for (let i = 0; i <= 96; i++) {
-    const t = now - (96 - i) * 15 * 60000;
-    const h = new Date(t).getHours() + new Date(t).getMinutes() / 60;
-    const v = 23.4 + 1.5 * Math.sin((h - 9) / 24 * 2 * Math.PI) + 0.15 * Math.sin(i * 1.7);
-    rows.push({ s: v.toFixed(1), lu: t / 1000 });
-  }
-  return rows;
-}
 
 const CARDS = {
   comfort: {
@@ -229,4 +218,4 @@ function mount(o) {
   window.card = el;
 }
 
-module.exports = { ROOT, CARD, page, demoStates, demoHistory, CARDS, CARDS_IT, RESULTS, link, mount };
+module.exports = { ROOT, CARD, page, demoStates, CARDS, CARDS_IT, RESULTS, link, mount };

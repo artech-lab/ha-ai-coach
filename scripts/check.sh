@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Every check CI runs, in one command: lint, format, card syntax and tests, Python tests.
+# The browser tests of the card are separate: npm run test:e2e
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

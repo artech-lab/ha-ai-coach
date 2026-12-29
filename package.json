@@ -1,10 +1,11 @@
 {
   "name": "ha-ai-coach",
   "private": true,
-  "description": "Development tools for the bundled card (screenshots). Not needed to use the integration.",
+  "description": "Development tools for the bundled card (browser tests, screenshots). Not needed to use the integration.",
   "license": "GPL-3.0-or-later",
   "scripts": {
     "test": "node --test tests/js/card.test.mjs",
+    "test:e2e": "node tests/js/e2e.mjs",
     "screenshots": "node scripts/screenshots.cjs"
   },
   "devDependencies": {
