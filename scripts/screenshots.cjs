@@ -21,6 +21,8 @@ const OUT = path.join(ROOT, "images");
     await p.waitForTimeout(300);
     if (act) await p.evaluate(act);
     await p.waitForTimeout(900);
+    /* speaking: far enough to have said the first value */
+    if (act === speak) await p.waitForFunction(() => window.card._player.q > 0.25);
     const png = await p.locator("#host").screenshot();
     await p.close();
     return png;
