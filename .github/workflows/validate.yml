@@ -41,7 +41,10 @@ jobs:
 
   # Releasing = changing "version" in manifest.json on main. Once every check
   # above is green, the tag and the GitHub release are created automatically,
-  # with the matching CHANGELOG.md section as notes.
+  # with the matching CHANGELOG.md section as notes and the integration attached
+  # as ai_coach.zip (HACS installs it and counts its downloads). The zip is built
+  # here: a release created with the workflow token starts no other workflow, so a
+  # separate "release: published" workflow would never run.
   release:
     name: Release
     needs: [hacs, hassfest, tests]
@@ -61,8 +64,9 @@ jobs:
             exit 0
           fi
           awk -v v="$VERSION" 'index($0, "## [" v "]")==1{f=1;next} /^## \[/{f=0} f' CHANGELOG.md > notes.md
+          (cd custom_components/ai_coach && zip -r -X "$GITHUB_WORKSPACE/ai_coach.zip" . -x "*__pycache__*")
           if [ -s notes.md ]; then
-            gh release create "v$VERSION" --title "$VERSION" --target "$GITHUB_SHA" --notes-file notes.md
+            gh release create "v$VERSION" ai_coach.zip --title "$VERSION" --target "$GITHUB_SHA" --notes-file notes.md
           else
-            gh release create "v$VERSION" --title "$VERSION" --target "$GITHUB_SHA" --generate-notes
+            gh release create "v$VERSION" ai_coach.zip --title "$VERSION" --target "$GITHUB_SHA" --generate-notes
           fi

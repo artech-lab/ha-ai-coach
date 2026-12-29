@@ -1,4 +1,7 @@
 {
   "name": "AI Coach",
-  "homeassistant": "2025.8.0"
+  "homeassistant": "2025.8.0",
+  "zip_release": true,
+  "filename": "ai_coach.zip",
+  "hide_default_branch": true
 }

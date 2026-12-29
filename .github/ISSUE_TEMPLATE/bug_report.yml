@@ -27,6 +27,12 @@ body:
       label: AI integration and model
       description: The integration that provides the AI Task entity, and the model.
       placeholder: "OpenAI gpt-4o-mini / Ollama llama3.1 / Google Gemini 2.5 Flash"
+  - type: input
+    id: voice
+    attributes:
+      label: Text-to-speech integration and device
+      description: Only for problems with the voice of the card. The integration, and the app, browser or speaker in use.
+      placeholder: "Piper / Home Assistant Cloud, Android app"
   - type: textarea
     id: diagnostics
     attributes:
