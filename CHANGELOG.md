@@ -6,6 +6,34 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-29
+
+**The default layout of the card changes.** Cards without a `layout` option, that is every card that showed
+the full layout until now, switch to the new *voice* layout. To go back to the previous card, choose *Full* in
+the visual editor or add `layout: full`: your statistics, graph and tips title are still saved and come back.
+Cards with `layout: compact` and `custom:ai-coach-lite-card` do not change.
+
+### Added
+
+- Voice layout: the summary and the tips are messages the coach reads aloud, on the device in use or on a
+  speaker of the home. The words light up while it speaks, and when it says a value the wave of the voice
+  becomes the chart of the last 24 hours of that sensor. It needs a text-to-speech integration; without one
+  the card shows texts and charts. The voice starts only with a tap.
+- Values in the text are linked to the sensor they come from, orange when they are beyond the limit suggested
+  by the AI. A value is linked only when there is no doubt about the sensor. Links appear from the first
+  analysis after the update.
+- Card options `tts_entity` and `speakers`, also in the visual editor.
+- Attribute `links` of the summary and tips sensors, not stored in the database.
+- German translation of the card.
+- Numbers and times of the voice layout follow the formats of the user profile.
+
+### Changed
+
+- The structured output requested from the AI has the optional field `limits`. Prompts, templates, actions,
+  event, entities and stored results do not change.
+- The source of the card is UTF-8, so that translations are easier to write.
+- Releases include `ai_coach.zip`, which HACS installs.
+
 ## [1.0.0] - 2026-11-15
 
 First release. It replaces the standalone dashboard card `artech-lab/ai-coach-card` and the automations
@@ -27,5 +55,6 @@ that used to feed it.
   helper and built-in sources and `custom:ai-coach-lite-card` keep working.
 - English and Italian translations.
 
-[Unreleased]: https://github.com/artech-lab/ha-ai-coach/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/artech-lab/ha-ai-coach/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/artech-lab/ha-ai-coach/compare/v1.0.0...v2.0.0
 [1.0.0]: https://github.com/artech-lab/ha-ai-coach/releases/tag/v1.0.0
