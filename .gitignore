@@ -7,3 +7,8 @@ notes.md
 .DS_Store
 node_modules/
 package-lock.json
+
+# Local maintainer tooling, not part of the published repository
+.claude/
+.vscode/
+CLAUDE.md
