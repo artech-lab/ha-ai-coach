@@ -242,6 +242,45 @@ test("another text-to-speech service, here and on a speaker", { ...SPK, engines:
   await listen();
   assert.deepEqual(await x.js(() => window.ha.log.services.find((s) => s.call === "tts.speak").target), { entity_id: "tts.other" });
 });
+test("another voice of the same service, here and on a speaker", SPK, async (x) => {
+  const listen = async () => { await x.q(".vplay").click(); await x.speaking(); await x.q(".vplay").click(); };
+  await listen();
+  assert.ok(!(await x.js(() => "options" in window.ha.log.api[0])), "default voice: no options");
+  await x.js(() => { window.ha.log.api.length = 0; window.card.setConfig({ entity: "sensor.ai_coach_demo_score", tts_voice: "anna", speakers: ["media_player.kitchen"] }); });
+  await x.p.waitForFunction(() => window.card._tts);
+  await listen();
+  assert.deepEqual(await x.js(() => window.ha.log.api[0].options), { voice: "anna" }, "not the audio of the other voice");
+  await x.q(".vspk").click();
+  await listen();
+  assert.deepEqual(await x.js(() => window.ha.log.services.find((s) => s.call === "tts.speak").data.options), { voice: "anna" });
+});
+test("editor: the voices follow the service", { engines: ["tts.one", "tts.two", "tts.single"],
+  voices: { "tts.one": [{ voice_id: "anna", name: "Anna" }], "tts.two": [{ voice_id: "bruno", name: "Bruno" }] } }, async (x) => {
+  const r = await x.js(async () => {
+    customElements.define("ha-form", class extends HTMLElement {});
+    const ed = document.createElement("ai-coach-card-editor"), saved = [], out = {};
+    ed.addEventListener("config-changed", (e) => saved.push(e.detail.config));
+    ed.setConfig({ type: "custom:ai-coach-card", entity: "sensor.ai_coach_demo_score", stat1_name: "kept" });
+    ed.hass = window.card.hass;
+    document.body.appendChild(ed);
+    const settle = () => new Promise((r) => setTimeout(r, 60));
+    const voices = () => { const f = ed._form.schema.find((s) => s.name === "tts_voice"); return f ? f.selector.select.options.map((v) => v.value) : null; };
+    const change = async (v) => { ed._form.dispatchEvent(new CustomEvent("value-changed", { detail: { value: Object.assign({}, ed._form.data, v) } })); await settle(); return saved.at(-1); };
+    await settle(); out.auto = voices();
+    out.anna = await change({ tts_voice: "anna" });
+    out.two = await change({ tts_entity: "tts.two" }); out.twoVoices = voices();
+    await change({ tts_entity: "tts.single" }); out.single = voices();
+    out.full = await change({ layout: "full" });
+    ed.remove();
+    return out;
+  });
+  assert.deepEqual(r.auto, ["anna"], "without a choice, the voices of the first service");
+  assert.equal(r.anna.tts_voice, "anna");
+  assert.ok(r.two.tts_entity === "tts.two" && !("tts_voice" in r.two), "a voice of another service is dropped");
+  assert.deepEqual(r.twoVoices, ["bruno"]);
+  assert.equal(r.single, null);
+  assert.equal(r.full.stat1_name, "kept");
+});
 test("home speaker: stopping before the voice is ready leaves the music alone", SPK, async (x) => {
   await x.js(() => { window.ha.slow = 400; });
   await x.q(".vspk").click(); await x.q(".vplay").click(); await x.q(".vplay").click();

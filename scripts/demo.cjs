@@ -180,6 +180,7 @@ function mount(o) {
         return out;
       }
       if (m.type === "tts/engine/list") return { providers: ha.tts === "none" ? [] : (o.engines || ["tts.demo"]).map((id) => ({ engine_id: id, supported_languages: [m.language] })) };
+      if (m.type === "tts/engine/voices") return { voices: (o.voices || {})[m.engine_id] || null };
       if (m.type === "frontend/get_user_data") return { value: o.stored || null };
       return null;
     },

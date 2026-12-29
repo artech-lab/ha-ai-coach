@@ -22,8 +22,8 @@ Cards with `layout: compact` and `custom:ai-coach-lite-card` do not change.
 - Values in the text are linked to the sensor they come from, orange when they are beyond the limit suggested
   by the AI. A value is linked only when there is no doubt about the sensor. Links appear from the first
   analysis after the update.
-- Card options `tts_entity` (the text-to-speech service, independent of the one of Assist) and `speakers`, also
-  in the visual editor.
+- Card options `tts_entity` (the text-to-speech service), `tts_voice` (one of its voices), both independent of
+  Assist, and `speakers`, also in the visual editor.
 - Attribute `links` of the summary and tips sensors, not stored in the database.
 - German translation of the card.
 - Numbers and times of the voice layout follow the formats of the user profile.

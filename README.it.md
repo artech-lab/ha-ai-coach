@@ -148,6 +148,7 @@ apre la sua cronologia. Ogni opzione è nell'editor visuale.
 | `name`, `icon`, `color` | Titolo, icona e colore |
 | `layout` | `voice` (predefinito), `full` o `compact` |
 | `tts_entity` | Layout voce: il servizio di sintesi vocale (un'entità `tts`). Vuoto: il primo che parla la lingua di Home Assistant |
+| `tts_voice` | Layout voce: una voce di quel servizio, con il suo ID; l'editor visuale le elenca. Vuoto: la voce predefinita del servizio |
 | `speakers` | Layout voce: lettori multimediali tra cui scegliere, oltre al dispositivo in uso. Vuoto: solo questo dispositivo |
 
 ### Layout voce
@@ -159,7 +160,8 @@ apre la sua cronologia. Ogni opzione è nell'editor visuale.
   dispositivo che hai in mano) a quei lettori multimediali. Su un altoparlante la voce non si può mettere in
   pausa: dopo uno stop riparte dall'inizio del messaggio.
 - **Scegliere la voce**: `tts_entity`, *Servizio di sintesi vocale (TTS)* nell'editor visuale, può essere una
-  qualsiasi entità `tts`. Non dipende dalla voce di Assist, che resta com'è, e ogni card può avere la sua.
+  qualsiasi entità `tts`, e `tts_voice` una delle sue voci, quando ne ha più di una. Non dipendono dalla voce di
+  Assist, che resta com'è, e ogni card può avere la sua.
 - **I valori colorati** vengono da un sensore: toccane uno per vedere le sue ultime 24 ore. Il colore della card
   vuol dire a posto, o senza una soglia; l'arancione vuol dire oltre il limite, con una freccia quando il colore
   della card somiglia all'arancione.

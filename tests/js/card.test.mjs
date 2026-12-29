@@ -308,6 +308,10 @@ test("editor of the voice layout: voice and speakers, no statistics, graph or ti
     assert.ok(names.includes("tts_entity") && names.includes("speakers") && names.includes("summary_entity"));
     assert.ok(!names.some((n) => /^stat|^graph|^tips_name$/.test(n)));
   }
+  assert.ok(!leaves(api.accEditorSchema("en", {}, [])).includes("tts_voice"), "no choice when the service has one voice");
+  assert.ok(leaves(api.accEditorSchema("en", {}, [{ value: "a", label: "A" }])).includes("tts_voice"));
+  assert.ok(leaves(api.accEditorSchema("en", { tts_voice: "a" })).includes("tts_voice"), "a saved voice can be removed");
+  for (const lang of LANGS) assert.ok(!api.accEditorLabel(lang, "tts_voice").startsWith("ed_"));
   const full = leaves(api.accEditorSchema("en", { layout: "full" }));
   assert.ok(full.includes("tips_name") && !full.includes("tts_entity"));
 });

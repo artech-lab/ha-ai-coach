@@ -164,6 +164,8 @@ const ACC_I18N = {
     v_bars: "{name}, last 24 hours: from {min} to {max}",
     ed_layout_voice: "Voice: messages read aloud",
     ed_tts_entity: "Text-to-speech service",
+    ed_tts_voice: "Voice",
+    edh_tts_voice: "The voices of the service above. Empty: its default voice.",
     ed_speakers: "Speakers",
     edh_tts_entity: "The voice of this card. It does not depend on the one of Assist. Empty: the first one that speaks the language of Home Assistant.",
     edh_speakers: "Media players to choose from, besides the device you are using. Empty: the voice comes only from this device.",
@@ -264,6 +266,8 @@ const ACC_I18N = {
     v_bars: "{name}, ultime 24 ore: da {min} a {max}",
     ed_layout_voice: "Voce: messaggi letti ad alta voce",
     ed_tts_entity: "Servizio di sintesi vocale (TTS)",
+    ed_tts_voice: "Voce",
+    edh_tts_voice: "Le voci del servizio qui sopra. Vuoto: la sua voce predefinita.",
     ed_speakers: "Altoparlanti",
     edh_tts_entity: "La voce di questa card. Non dipende da quella di Assist. Vuoto: il primo servizio che parla la lingua di Home Assistant.",
     edh_speakers: "Lettori multimediali tra cui scegliere, oltre al dispositivo che stai usando. Vuoto: la voce esce solo da questo dispositivo.",
@@ -364,6 +368,8 @@ const ACC_I18N = {
     v_bars: "{name}, letzte 24 Stunden: von {min} bis {max}",
     ed_layout_voice: "Stimme: vorgelesene Nachrichten",
     ed_tts_entity: "Sprachausgabedienst (TTS)",
+    ed_tts_voice: "Stimme",
+    edh_tts_voice: "Die Stimmen des Dienstes oben. Leer: seine Standardstimme.",
     ed_speakers: "Lautsprecher",
     edh_tts_entity: "Die Stimme dieser Karte. Sie ist unabhängig von der von Assist. Leer: der erste Dienst, der die Sprache von Home Assistant spricht.",
     edh_speakers: "Mediaplayer zur Auswahl, zusätzlich zum Gerät, das du gerade verwendest. Leer: Die Stimme kommt nur aus diesem Gerät.",
@@ -890,10 +896,38 @@ function accvEngine(providers, wanted, language) {
   return p ? { id: p.engine_id, language: spell(p) } : null;
 }
 
+/* Language of the texts: the server writes in its own, the built-in analysis in the one of the user. */
+function accvLanguage(hass, cfg) {
+  const builtin = !(cfg.entity || cfg.summary_entity || cfg.score_entity || cfg.tip1_entity);
+  return (!builtin && hass.config && hass.config.language) || accLang(hass);
+}
+/* The engine this configuration speaks with, null when there is none. */
+async function accvFind(hass, cfg) {
+  const lang = accvLanguage(hass, cfg), msg = { type: "tts/engine/list", language: lang };
+  if (hass.config && hass.config.country) msg.country = hass.config.country;
+  let found;
+  try {
+    const r = await hass.callWS(msg);
+    found = accvEngine(r && r.providers, cfg.tts_entity, lang);
+  } catch (e) { found = cfg.tts_entity ? { id: cfg.tts_entity, language: lang } : null; }
+  if (found) found.voice = cfg.tts_voice || null;
+  return found;
+}
+/* The voices of that engine: [{ value, label }], empty when it has only one. */
+async function accvVoices(hass, cfg) {
+  try {
+    const engine = await accvFind(hass, cfg);
+    if (!engine) return [];
+    const r = await hass.callWS({ type: "tts/engine/voices", engine_id: engine.id, language: engine.language });
+    return ((r && r.voices) || []).map(function (v) { return { value: v.voice_id, label: v.name || v.voice_id }; });
+  } catch (e) { return []; }
+}
+
 /* Audio clips of the page, the most recently used last. */
 const accvClips = new Map();
 const accvLive = new Set();
-function accvKey(engine, language, text) { return [engine, language, text].join("|"); }
+function accvKey(engine, language, voice, text) { return [engine, language, voice || "", text].join("|"); }
+function accvOptions(voice) { return voice ? { options: { voice: voice } } : {}; }
 function accvForget(key) {
   const c = accvClips.get(key);
   if (!c) return;
@@ -909,20 +943,20 @@ function accvTrim() {
   }
 }
 /* Audio of one message: whole file, so that length and wave are the real ones. */
-function accvLoad(hass, engine, language, text) {
-  const key = accvKey(engine, language, text);
+function accvLoad(hass, engine, language, voice, text) {
+  const key = accvKey(engine, language, voice, text);
   let clip = accvClips.get(key);
   if (clip) accvClips.delete(key);
   else {
-    clip = accvFetch(hass, engine, language, text);
+    clip = accvFetch(hass, engine, language, voice, text);
     clip.catch(function () { if (accvClips.get(key) === clip) accvClips.delete(key); });
   }
   accvClips.set(key, clip);
   accvTrim();
   return clip;
 }
-async function accvFetch(hass, engine, language, text) {
-  const r = await hass.callApi("POST", "tts_get_url", { engine_id: engine, message: text, language: language, cache: true });
+async function accvFetch(hass, engine, language, voice, text) {
+  const r = await hass.callApi("POST", "tts_get_url", Object.assign({ engine_id: engine, message: text, language: language, cache: true }, accvOptions(voice)));
   /* path, not url: behind a proxy the absolute one can be unreachable */
   const res = await fetch(hass.hassUrl ? hass.hassUrl(r.path) : r.path);
   if (!res.ok) throw new Error("HTTP " + res.status);
@@ -978,7 +1012,7 @@ function accvTones(accent, card, text, second, error, dark) {
 class AccvVoice {
   /* o: root (the ha-card), hass(), t(key, vars), num(value, decimals), time(ms), name(entity), unit(entity),
      data: { messages, links, summary: false when the messages are only tips }, engine (null: none, undefined: not
-     known yet), language, speakers: [{ id: null = here, name }], out: index of the speaker, onOut(index),
+     known yet), language, voice (null: the default one), speakers: [{ id: null = here, name }], out: index of the speaker, onOut(index),
      history(ids) -> { at: when it was asked, data: { id: [[ms, value]] } } */
   constructor(o) {
     this.o = o; this.sc = 0; this.q = 0; this.sel = null; this.hv = null; this.on = false; this.busy = false; this.err = null;
@@ -990,7 +1024,7 @@ class AccvVoice {
     this.build();
   }
   $(s) { return this.o.root.querySelector(s); }
-  key(i) { return accvKey(this.o.engine, this.o.language, this.o.data.messages[i]); }
+  key(i) { return accvKey(this.o.engine, this.o.language, this.o.voice, this.o.data.messages[i]); }
   icon(p, n) { return '<svg width="' + n + '" height="' + n + '" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="' + p + '"/></svg>'; }
   build() {
     const o = this.o, D = o.data, self = this, el = o.root.querySelector(".voice");
@@ -1106,13 +1140,13 @@ class AccvVoice {
     /* The tap must start the player at once, or phones refuse to play after the download. */
     if (!sp.id && !this.unlocked) { audio.src = ACCV_SILENCE; Promise.resolve(audio.play()).catch(function () {}); this.unlocked = true; }
     try {
-      const clip = await accvLoad(o.hass(), o.engine, o.language, text);
+      const clip = await accvLoad(o.hass(), o.engine, o.language, o.voice, text);
       if (run !== this.run) return;
       this.info[i] = clip;
-      if (i + 1 < this.tok.length) accvLoad(o.hass(), o.engine, o.language, o.data.messages[i + 1]).then(function (c) { self.info[i + 1] = c; }).catch(function () {});
+      if (i + 1 < this.tok.length) accvLoad(o.hass(), o.engine, o.language, o.voice, o.data.messages[i + 1]).then(function (c) { self.info[i + 1] = c; }).catch(function () {});
       if (sp.id) {
         this.sent = true;
-        await o.hass().callService("tts", "speak", { media_player_entity_id: sp.id, message: text, language: o.language, cache: true }, { entity_id: o.engine }, false);
+        await o.hass().callService("tts", "speak", Object.assign({ media_player_entity_id: sp.id, message: text, language: o.language, cache: true }, accvOptions(o.voice)), { entity_id: o.engine }, false);
         /* stopped while the speaker was being called: the message must not start later */
         if (run !== this.run) { if (!this.on && !this.busy) this.mediaStop(sp.id); return; }
         /* the clock starts when the speaker says it is playing, or after 4 seconds */
@@ -1863,25 +1897,16 @@ class AiCoachCard extends HTMLElement {
     this._playerSig = null;
   }
   _dark() { const t = this._h && this._h.themes; return !!(t && t.darkMode); }
-  /* Language of the texts: the server writes in its own, the built-in analysis in the one of the user. */
-  _speech() {
-    const h = this._h;
-    return (this._mode() !== "builtin" && h.config && h.config.language) || accLang(h);
-  }
   /* The speech engine: asked once for the language, again now and then while there is none. */
   async _findTts() {
-    const h = this._h, lang = this._speech();
-    if (!h || !h.callWS || this._ttsSeen === lang) return;
+    const h = this._h, cfg = this._c;
+    if (!h || !h.callWS) return;
+    const lang = accvLanguage(h, cfg);
+    if (this._ttsSeen === lang) return;
     this._ttsSeen = lang;
     this._ttsAt = Date.now();
-    let found = null;
-    const msg = { type: "tts/engine/list", language: lang };
-    if (h.config && h.config.country) msg.country = h.config.country;
-    try {
-      const r = await h.callWS(msg);
-      found = accvEngine(r && r.providers, this._c.tts_entity, lang);
-    } catch (e) { found = this._c.tts_entity ? { id: this._c.tts_entity, language: lang } : null; }
-    if (this._ttsSeen !== lang) return;
+    const found = await accvFind(h, cfg);
+    if (this._ttsSeen !== lang || this._c !== cfg) return;
     this._tts = found;
     this._syncVoice();
   }
@@ -1936,6 +1961,7 @@ class AiCoachCard extends HTMLElement {
       unit: function (id) { return attr(id, "unit_of_measurement") || ""; },
       engine: this._tts === undefined ? undefined : this._tts ? this._tts.id : null,
       language: this._tts ? this._tts.language : null,
+      voice: this._tts ? this._tts.voice : null,
       history: function (ids) { return self._history(ids); }
     });
     if (place) this._player.go(place);
@@ -2057,7 +2083,7 @@ function accLayout(cfg) {
   return cfg && ACC_LAYOUTS.indexOf(cfg.layout) >= 0 ? cfg.layout : accDefaults(cfg).layout;
 }
 
-function accEditorSchema(lang, cfg) {
+function accEditorSchema(lang, cfg, voices) {
   const t = function (k) { return accT(lang, "ed_" + k); };
   const ent = function (name, domain) { return { name: name, selector: { entity: domain ? { domain: domain } : {} } }; };
   const layout = accLayout(cfg);
@@ -2076,7 +2102,11 @@ function accEditorSchema(lang, cfg) {
     ] } } }
   ];
   if (layout === "voice") {
-    schema.push(ent("tts_entity", "tts"), { name: "speakers", selector: { entity: { domain: "media_player", multiple: true } } });
+    schema.push(ent("tts_entity", "tts"));
+    if ((voices && voices.length) || cfg.tts_voice) {
+      schema.push({ name: "tts_voice", selector: { select: { mode: "dropdown", custom_value: true, options: voices || [] } } });
+    }
+    schema.push({ name: "speakers", selector: { entity: { domain: "media_player", multiple: true } } });
   } else schema.push({ name: "tips_name", selector: { text: {} } });
   if (!coach) {
     schema.push(
@@ -2157,10 +2187,24 @@ class AiCoachCardEditor extends HTMLElement {
     this._hass = h;
     if (this._form) {
       this._form.hass = h;
-      if (changed) this._form.schema = accEditorSchema(accLang(h), this._config);
+      if (changed) this._reschema();
+      if (!this._voicesOf) this._findVoices();
     }
   }
   connectedCallback() { this._render(); }
+  _reschema() { this._form.schema = accEditorSchema(accLang(this._hass), this._config, this._voices); }
+  /* The voices to choose from follow the service and the language. */
+  async _findVoices() {
+    const h = this._hass, cfg = this._config;
+    if (!h || !h.callWS || accLayout(cfg) !== "voice") return;
+    const of = [accvLanguage(h, cfg), cfg.tts_entity || ""].join("|");
+    if (this._voicesOf === of) return;
+    this._voicesOf = of;
+    const list = await accvVoices(h, cfg);
+    if (this._voicesOf !== of) return;
+    this._voices = list;
+    if (this._form) this._reschema();
+  }
   async _render() {
     if (!this._config) return;
     if (!this._form) {
@@ -2173,6 +2217,9 @@ class AiCoachCardEditor extends HTMLElement {
       form.addEventListener("value-changed", function (ev) {
         const cfg = Object.assign({}, self._config, ev.detail.value);
         const base = accDefaults(cfg);
+        /* a voice belongs to its service */
+        const service = (cfg.tts_entity || "") !== (self._config.tts_entity || "");
+        if (service) { delete cfg.tts_voice; self._voices = []; }
         for (const k of Object.keys(cfg)) {
           const v = cfg[k];
           /* keep the YAML minimal: drop empty values and values equal to the defaults */
@@ -2180,14 +2227,17 @@ class AiCoachCardEditor extends HTMLElement {
         }
         const relayout = accLayout(cfg) !== accLayout(self._config) || !cfg.entity !== !self._config.entity;
         self._config = cfg;
-        if (relayout) self._form.schema = accEditorSchema(accLang(self._hass), cfg);
+        if (relayout || service) self._reschema();
+        if (service) self._form.data = Object.assign(accDefaults(cfg), cfg);
+        self._findVoices();
         self.dispatchEvent(new CustomEvent("config-changed", { detail: { config: cfg }, bubbles: true, composed: true }));
       });
       this._form = form;
       this.appendChild(form);
     }
     this._form.hass = this._hass;
-    this._form.schema = accEditorSchema(accLang(this._hass), this._config);
+    this._reschema();
+    this._findVoices();
     this._form.data = Object.assign(accDefaults(this._config), this._config);
   }
 }
