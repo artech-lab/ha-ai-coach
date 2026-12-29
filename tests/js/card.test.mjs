@@ -30,7 +30,7 @@ vm.runInContext(
   " accLang, accT, accBand, accColor, accSlug, accParseTip, accThemeColor, accNormalizeResult, accSourceIds," +
   " accDataText, accPrompt, accCardKey, accStoreNormalize, accStorePut, accAiEntity," +
   " accRunAnalysis, accEditorSchema, accEditorLabel," +
-  " accSparkSvg, accAgo, accFmtNum, accLocale, accProfileNum, accProfileTime, accLayout, accvTokens, accvTiming," +
+  " accSparkSvg, accAgo, accFmtNum, accLocale, accProfileNum, accProfileTime, accLayout, accvTokens, accvTiming, accvSay, ACCV_UNITS, ACCV_ALIAS," +
   " accvSize, accvPoints, accvBuckets, accvBeyond, accvPeaks, accvFakePeaks, accvEngine, accvContrast, accvMix, accvTones };",
   ctx
 );
@@ -405,4 +405,28 @@ test("colours stay readable (4.5:1) for every theme colour, light and dark", () 
   const mark = (hex) => api.accvTones(rgb(hex), [255, 255, 255], [33, 33, 33], [114, 114, 114], [219, 68, 55], false).mark;
   assert.ok(mark(colours.red) && mark(colours.yellow) && mark(colours.orange));
   assert.ok(!mark(colours.lightBlue) && !mark(colours.purple) && !mark(colours.grey));
+});
+
+test("spoken text: units in full, numbers as the engine reads them", () => {
+  const say = (lang, cases) => { for (const [text, expected] of cases) assert.equal(api.accvSay(text, lang), expected); };
+  say("it-IT", [
+    ["Bevuti 1,1 L, mancano 0.9 l.", "Bevuti 1,1 litri, mancano 0,9 litri."],
+    ["Ancora 1 L e 1 h.", "Ancora 1 litro e 1 ora."],
+    ["CO₂ a 1.180 ppm (limite <1.000 ppm)", "CO2 a 1180 parti per milione (limite meno di 1000 parti per milione)"],
+    ["Porta da 18.2 °C a 20-21°C", "Porta da 18,2 gradi a 20 a 21 gradi"],
+    ["Fuori -3 °C, umidità 58 %.", "Fuori meno 3 gradi, umidità 58 per cento."],
+    ["Dormito 7 h 20 min", "Dormito 7 ore e 20 minuti"],
+    ["1,2 kW, 3,5 kWh a 0,25 €/kWh", "1,2 chilowatt, 3,5 chilowattora a 0,25 euro al chilowattora"],
+    ["PM2.5 a 12 µg/m³, 12 \u03bcg/m3", "PM2.5 a 12 microgrammi per metro cubo, 12 microgrammi per metro cubo"],
+    ["6.850 passi entro le 17:30 del 29/12, alle 7.30", "6850 passi entro le 17:30 del 29/12, alle 7.30"],
+    ["Alle 21 l'aria: perche\u0301 è più, così", "Alle 21 l'aria: perché è più, così"]
+  ]);
+  say("en", [["1,180 ppm, 1.1 L, 1 h, 24.6 °C", "1180 parts per million, 1.1 litres, 1 hour, 24.6 degrees"], ["at 5 in Milan, 3 steps", "at 5 in Milan, 3 steps"]]);
+  say("de_DE", [["1.180 ppm, 18,2 °C und 2 h", "1180 Teile pro Million, 18,2 Grad und 2 Stunden"]]);
+  say("fr-FR", [["1,1 L à 58 %", "1,1 L à 58 %"]]);
+  assert.equal(api.accvSay("Oggi 1.234 kWh", "it", [{ start: 5, end: 14, value: 1.234 }]), "Oggi 1,234 chilowattora", "the sensor tells 1.234 from 1234");
+  for (const lang of LANGS) {
+    assert.deepEqual(Object.keys(api.ACCV_UNITS[lang]), Object.keys(api.ACCV_UNITS.en), lang);
+    for (const unit of Object.values(api.ACCV_ALIAS)) assert.ok(api.ACCV_UNITS[lang][unit], unit);
+  }
 });

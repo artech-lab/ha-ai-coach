@@ -32,6 +32,8 @@ const RES = {
   const t = RES.twins.summary, at = t.lastIndexOf("1180 ppm");
   RES.twins.links[0].push({ start: at, end: at + 8, entity_id: CO2, value: 1180, limit: ["max", 1000] });
 }
+/* what the voice reads for RES.short.summary */
+const SAID = "CO2 1180 parts per million.";
 const states = () => ({ ...demoStates(), "media_player.kitchen": { state: "idle", attributes: { friendly_name: "Kitchen" } } });
 
 const browser = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}), args: ["--mute-audio"] });
@@ -162,7 +164,7 @@ test("the voice: words, charts, next message, end", { result: RES.short }, async
   await x.p.waitForTimeout(300);
   assert.equal(await x.js(() => window.frames0), 0, "nothing runs at rest");
   assert.equal(await x.js(() => window.ha.log.api.length), 2, "one audio per message");
-  assert.deepEqual(await x.js(() => window.ha.log.api[0]), { engine_id: "tts.demo", message: RES.short.summary, language: "en", cache: true });
+  assert.deepEqual(await x.js(() => window.ha.log.api[0]), { engine_id: "tts.demo", message: SAID, language: "en", cache: true });
   await x.q(".vplay").click();
   await x.speaking();
   assert.equal(await x.js(() => window.card._player.sc), 0, "play starts again from the summary");
@@ -221,7 +223,7 @@ test("home speaker", SPK, async (x) => {
   await x.speaking();
   await x.shot("speaker");
   const call = await x.js(() => window.ha.log.services.find((s) => s.call === "tts.speak"));
-  assert.deepEqual(call.data, { media_player_entity_id: "media_player.kitchen", message: RES.short.summary, language: "en", cache: true });
+  assert.deepEqual(call.data, { media_player_entity_id: "media_player.kitchen", message: SAID, language: "en", cache: true });
   assert.deepEqual(call.target, { entity_id: "tts.demo" });
   await x.p.waitForFunction(() => window.card._player.sc === 1, null, { timeout: 8000 });
   assert.equal(await x.calls("media_player.media_stop"), 0, "no stop between two messages");

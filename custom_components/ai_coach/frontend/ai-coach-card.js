@@ -809,13 +809,90 @@ function accvTokens(text, links) {
   words(at, text.length);
   return out;
 }
+/* What the voice reads: the text of the card with units, signs and numbers written as they are spoken.
+   Engines guess "L", "W" or "µg/m³", often wrong. Each unit: [one, more than one]. */
+const ACCV_UNITS = {
+  en: {
+    "°C": ["degree", "degrees"], "°F": ["degree Fahrenheit", "degrees Fahrenheit"], "%": ["percent"], "L": ["litre", "litres"], "mL": ["millilitre", "millilitres"],
+    "W": ["watt", "watts"], "kW": ["kilowatt", "kilowatts"], "Wh": ["watt hour", "watt hours"], "kWh": ["kilowatt hour", "kilowatt hours"], "MWh": ["megawatt hour", "megawatt hours"],
+    "V": ["volt", "volts"], "A": ["ampere", "amperes"], "Hz": ["hertz"], "ppm": ["part per million", "parts per million"], "ppb": ["part per billion", "parts per billion"],
+    "µg/m³": ["microgram per cubic metre", "micrograms per cubic metre"], "mg/m³": ["milligram per cubic metre", "milligrams per cubic metre"], "W/m²": ["watt per square metre", "watts per square metre"],
+    "km/h": ["kilometre per hour", "kilometres per hour"], "m/s": ["metre per second", "metres per second"], "L/min": ["litre per minute", "litres per minute"],
+    "mm": ["millimetre", "millimetres"], "cm": ["centimetre", "centimetres"], "m": ["metre", "metres"], "km": ["kilometre", "kilometres"], "m²": ["square metre", "square metres"], "m³": ["cubic metre", "cubic metres"],
+    "mg": ["milligram", "milligrams"], "g": ["gram", "grams"], "kg": ["kilogram", "kilograms"], "s": ["second", "seconds"], "min": ["minute", "minutes"], "h": ["hour", "hours"],
+    "hPa": ["hectopascal", "hectopascals"], "mbar": ["millibar", "millibars"], "bar": ["bar", "bars"], "lx": ["lux"], "dB": ["decibel", "decibels"], "bpm": ["beat per minute", "beats per minute"], "kcal": ["kilocalorie", "kilocalories"],
+    "€/kWh": ["euro per kilowatt hour", "euros per kilowatt hour"], "€": ["euro", "euros"]
+  },
+  it: {
+    "°C": ["grado", "gradi"], "°F": ["grado Fahrenheit", "gradi Fahrenheit"], "%": ["per cento"], "L": ["litro", "litri"], "mL": ["millilitro", "millilitri"],
+    "W": ["watt"], "kW": ["chilowatt"], "Wh": ["wattora"], "kWh": ["chilowattora"], "MWh": ["megawattora"],
+    "V": ["volt"], "A": ["ampere"], "Hz": ["hertz"], "ppm": ["parte per milione", "parti per milione"], "ppb": ["parte per miliardo", "parti per miliardo"],
+    "µg/m³": ["microgrammo per metro cubo", "microgrammi per metro cubo"], "mg/m³": ["milligrammo per metro cubo", "milligrammi per metro cubo"], "W/m²": ["watt per metro quadrato"],
+    "km/h": ["chilometro orario", "chilometri orari"], "m/s": ["metro al secondo", "metri al secondo"], "L/min": ["litro al minuto", "litri al minuto"],
+    "mm": ["millimetro", "millimetri"], "cm": ["centimetro", "centimetri"], "m": ["metro", "metri"], "km": ["chilometro", "chilometri"], "m²": ["metro quadrato", "metri quadrati"], "m³": ["metro cubo", "metri cubi"],
+    "mg": ["milligrammo", "milligrammi"], "g": ["grammo", "grammi"], "kg": ["chilogrammo", "chilogrammi"], "s": ["secondo", "secondi"], "min": ["minuto", "minuti"], "h": ["ora", "ore"],
+    "hPa": ["ettopascal"], "mbar": ["millibar"], "bar": ["bar"], "lx": ["lux"], "dB": ["decibel"], "bpm": ["battito al minuto", "battiti al minuto"], "kcal": ["chilocaloria", "chilocalorie"],
+    "€/kWh": ["euro al chilowattora"], "€": ["euro"]
+  },
+  de: {
+    "°C": ["Grad"], "°F": ["Grad Fahrenheit"], "%": ["Prozent"], "L": ["Liter"], "mL": ["Milliliter"],
+    "W": ["Watt"], "kW": ["Kilowatt"], "Wh": ["Wattstunde", "Wattstunden"], "kWh": ["Kilowattstunde", "Kilowattstunden"], "MWh": ["Megawattstunde", "Megawattstunden"],
+    "V": ["Volt"], "A": ["Ampere"], "Hz": ["Hertz"], "ppm": ["Teil pro Million", "Teile pro Million"], "ppb": ["Teil pro Milliarde", "Teile pro Milliarde"],
+    "µg/m³": ["Mikrogramm pro Kubikmeter"], "mg/m³": ["Milligramm pro Kubikmeter"], "W/m²": ["Watt pro Quadratmeter"],
+    "km/h": ["Kilometer pro Stunde"], "m/s": ["Meter pro Sekunde"], "L/min": ["Liter pro Minute"],
+    "mm": ["Millimeter"], "cm": ["Zentimeter"], "m": ["Meter"], "km": ["Kilometer"], "m²": ["Quadratmeter"], "m³": ["Kubikmeter"],
+    "mg": ["Milligramm"], "g": ["Gramm"], "kg": ["Kilogramm"], "s": ["Sekunde", "Sekunden"], "min": ["Minute", "Minuten"], "h": ["Stunde", "Stunden"],
+    "hPa": ["Hektopascal"], "mbar": ["Millibar"], "bar": ["Bar"], "lx": ["Lux"], "dB": ["Dezibel"], "bpm": ["Schlag pro Minute", "Schläge pro Minute"], "kcal": ["Kilokalorie", "Kilokalorien"],
+    "€/kWh": ["Euro pro Kilowattstunde"], "€": ["Euro"]
+  }
+};
+/* Other spellings of the same unit. */
+const ACCV_ALIAS = { "l": "L", "ml": "mL", "KW": "kW", "Kw": "kW", "kwh": "kWh", "KWh": "kWh", "KWH": "kWh", "Kwh": "kWh", "l/min": "L/min", "BPM": "bpm", "PPM": "ppm",
+  "\u03bcg/m³": "µg/m³", "µg/m3": "µg/m³", "\u03bcg/m3": "µg/m³", "ug/m3": "µg/m³", "mg/m3": "mg/m³", "W/m2": "W/m²", "m2": "m²", "m3": "m³", "Km": "km", "Kg": "kg", "lux": "lx", "º": "°C", "ºC": "°C", "°": "°C" };
+const ACCV_SIGNS = {
+  en: { "-": "minus ", to: " to ", "<": "less than ", ">": "more than ", "≤": "at most ", "≥": "at least ", "≈": "about ", "~": "about ", "±": "plus or minus " },
+  it: { "-": "meno ", to: " a ", "<": "meno di ", ">": "più di ", "≤": "al massimo ", "≥": "almeno ", "≈": "circa ", "~": "circa ", "±": "più o meno " },
+  de: { "-": "minus ", to: " bis ", "<": "weniger als ", ">": "mehr als ", "≤": "höchstens ", "≥": "mindestens ", "≈": "etwa ", "~": "etwa ", "±": "plus minus " }
+};
+const ACCV_NUM = "\\d+(?:[.,\\u00a0\\u202f]\\d+)*";
+const ACCV_SAID = new RegExp("(^|[^\\p{L}\\p{N}.,:/])([-\\u2212]?)(" + ACCV_NUM + ")(?:\\s?[-\\u2013]\\s?(" + ACCV_NUM + "))?(?:\\s?(" +
+  Object.keys(ACCV_UNITS.en).concat(Object.keys(ACCV_ALIAS)).sort(function (a, b) { return b.length - a.length; }).join("|") + ")(?![\\p{L}\\p{N}/'’]))?(?![\\p{N}:/])", "gu");
+/* "1.180" and "18.2" as an engine of that language reads them; value: what the entity had, to tell 1.234 from 1234. */
+function accvNumber(raw, lang, value) {
+  const point = lang === "en" ? "." : ",", group = lang === "en" ? "," : ".";
+  const parts = raw.split(/[^\d]/), last = parts[parts.length - 1], mark = raw.replace(/\d/g, "").slice(-1);
+  if (parts.length === 1) return raw;
+  const decimal = Number(parts.slice(0, -1).join("") + "." + last);
+  const grouped = parts[0] !== "0" && parts[0].length <= 3 && parts.slice(1).every(function (p) { return p.length === 3; });
+  if (grouped && mark !== point && !(parts.length === 2 && mark !== "\u00a0" && mark !== "\u202f" && typeof value === "number" && Math.abs(value - decimal) < 0.01)) return parts.join("");
+  if (parts.length === 2 || (mark === point && raw.indexOf(group) >= 0)) return parts.slice(0, -1).join("") + point + last;
+  return raw;
+}
+function accvSay(text, language, links) {
+  const lang = String(language || "").split(/[-_]/)[0].toLowerCase(), units = ACCV_UNITS[lang], signs = ACCV_SIGNS[lang];
+  let out = String(text);
+  if (units) {
+    out = out.replace(ACCV_SAID, function (all, before, minus, first, second, unit, at) {
+      const start = at + before.length;
+      const link = (links || []).find(function (l) { return l && l.start >= start && l.start <= start + 1; });
+      /* without a unit only the thousands are sure: 7.30 can be a time, 2-3 a score */
+      if (!unit) return second || !/^\d{1,3}([.,\u00a0\u202f]\d{3})+$/.test(first) ? all : before + (minus ? signs["-"] : "") + accvNumber(first, lang, link && link.value);
+      const forms = units[ACCV_ALIAS[unit] || unit];
+      return before + (minus ? signs["-"] : "") + accvNumber(first, lang, link && link.value) + (second ? signs.to + accvNumber(second, lang) : "") +
+        " " + (first === "1" && !second ? forms[0] : forms[forms.length - 1]);
+    });
+    out = out.replace(/([<>≤≥≈~±])\s?(?=\d)/g, function (all, s) { return signs[s]; });
+    if (lang === "it") out = out.replace(/(\d or[ae]) (?=\d+ minut)/g, "$1 e ");
+  }
+  return out.replace(/₂/g, "2").replace(/[*`]/g, "").replace(/[\u200b-\u200d\u2060\ufeff\u00ad]/g, "").normalize("NFC");
+}
 /* When each piece is spoken, as fractions 0-1. Speech engines do not tell it: this estimate gives
    digits the time their name takes and adds the pauses of the punctuation. */
-function accvTiming(tokens) {
+function accvTiming(tokens, language) {
   let sum = 0;
   const w = tokens.map(function (k) {
-    const digits = (k.t.match(/\d/g) || []).length;
-    let v = k.t.length - digits + 1 + digits * 4.5;
+    const said = accvSay(k.t, language), digits = (said.match(/\d/g) || []).length;
+    let v = said.length - digits + 1 + digits * 4.5;
     if (/[.!?]$/.test(k.t)) v += 7; else if (/[,;:]$/.test(k.t)) v += 3.5;
     sum += v;
     return v;
@@ -1024,7 +1101,7 @@ class AccvVoice {
     this.build();
   }
   $(s) { return this.o.root.querySelector(s); }
-  key(i) { return accvKey(this.o.engine, this.o.language, this.o.voice, this.o.data.messages[i]); }
+  key(i) { return accvKey(this.o.engine, this.o.language, this.o.voice, this.say[i]); }
   icon(p, n) { return '<svg width="' + n + '" height="' + n + '" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="' + p + '"/></svg>'; }
   build() {
     const o = this.o, D = o.data, self = this, el = o.root.querySelector(".voice");
@@ -1033,7 +1110,8 @@ class AccvVoice {
       '<button class="vplay" type="button"></button><div class="vbars" role="img"></div></div></div><div class="vtrk"></div>' +
       '<div class="vnav"><button class="vprev" type="button">' + this.icon(ACCV_IC.prev, 28) + '</button><span></span><button class="vnext" type="button">' + this.icon(ACCV_IC.next, 28) + "</button></div>";
     this.tok = D.messages.map(function (m, i) { return accvTokens(m, D.links[i]); });
-    this.tim = this.tok.map(accvTiming);
+    this.tim = this.tok.map(function (tk) { return accvTiming(tk, o.language); });
+    this.say = D.messages.map(function (m, i) { return accvSay(m, o.language, D.links[i]); });
     const box = this.$(".vtext");
     this.nodes = this.tok.map(function (tk, i) {
       const p = document.createElement("div");
@@ -1131,7 +1209,7 @@ class AccvVoice {
   }
   async play(i, from) {
     this.stop();
-    const run = this.run, o = this.o, sp = o.speakers[this.out], self = this, text = o.data.messages[i];
+    const run = this.run, o = this.o, sp = o.speakers[this.out], self = this, text = this.say[i];
     this.sc = i; this.q = sp.id ? 0 : from; this.sel = null; this.hv = null; this.err = null; this.busy = true;
     if (!sp.id) accvLive.forEach(function (v) { if (v !== self && (v.on || v.busy) && !v.o.speakers[v.out].id) { v.stop(); v.draw(); } });
     this.need(); this.draw();
@@ -1143,7 +1221,7 @@ class AccvVoice {
       const clip = await accvLoad(o.hass(), o.engine, o.language, o.voice, text);
       if (run !== this.run) return;
       this.info[i] = clip;
-      if (i + 1 < this.tok.length) accvLoad(o.hass(), o.engine, o.language, o.voice, o.data.messages[i + 1]).then(function (c) { self.info[i + 1] = c; }).catch(function () {});
+      if (i + 1 < this.tok.length) accvLoad(o.hass(), o.engine, o.language, o.voice, this.say[i + 1]).then(function (c) { self.info[i + 1] = c; }).catch(function () {});
       if (sp.id) {
         this.sent = true;
         await o.hass().callService("tts", "speak", Object.assign({ media_player_entity_id: sp.id, message: text, language: o.language, cache: true }, accvOptions(o.voice)), { entity_id: o.engine }, false);
@@ -1233,7 +1311,7 @@ class AccvVoice {
         l2 = this.hv === ACCV_BARS - 1 ? t("v_now") : o.time(hist.start + (this.hv + 0.5) * ACCV_DAY / ACCV_BARS);
       }
     } else {
-      const sec = this.info[this.sc] ? this.info[this.sc].duration : accvGuess(o.data.messages[this.sc]);
+      const sec = this.info[this.sc] ? this.info[this.sc].duration : accvGuess(this.say[this.sc]);
       const left = Math.max(0, Math.round(sec * (1 - (this.q >= 1 ? 0 : this.q)))), mm = Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
       l1 = t("v_msg"); l2 = this.busy ? t("v_prep") : live && this.q < 1 ? t("v_left", { t: mm }) : this.info[this.sc] ? mm : t("v_about", { t: mm });
     }
@@ -1258,7 +1336,7 @@ class AccvVoice {
       });
       if (link.limit) { this.line.style.top = (91 - y(link.limit[1])).toFixed(1) + "px"; this.line.style.opacity = ".7"; }
     } else {
-      const p = this.info[this.sc] ? this.info[this.sc].peaks : accvFakePeaks(o.data.messages[this.sc]);
+      const p = this.info[this.sc] ? this.info[this.sc].peaks : accvFakePeaks(this.say[this.sc]);
       this.bars.forEach(function (b, i) {
         const h = link || !o.engine ? 2 : Math.max(6, p[i] * 86);
         b.style.top = (46 - h / 2).toFixed(1) + "px"; b.style.height = h.toFixed(1) + "px";
@@ -1302,10 +1380,10 @@ ha-card.light{--v-w:#b45500;--v-wt:#a14a00;--v-ws:rgba(230,115,0,.15);--v-onw:#f
 .voice button{font:inherit;color:inherit;cursor:pointer;border:0;margin:0;padding:0;background:none;touch-action:manipulation}
 .voice button:focus-visible,.hs:focus-visible,.refresh:focus-visible{outline:2px solid var(--primary-text-color);outline-offset:2px}
 .voice svg{display:block}
-.vtext{display:grid;font-weight:500;letter-spacing:-.2px;overflow-wrap:anywhere}
+.vtext{display:grid;font-weight:400;overflow-wrap:anywhere}
 .vmsg{grid-area:1/1;min-width:0}
 .vmsg span{transition:color .2s}.vmsg .now{color:var(--v-act)}.vmsg .todo{color:var(--secondary-text-color)}
-.voice .vnum{position:relative;display:inline-block;vertical-align:baseline;border-radius:10px;padding:0 8px;background:var(--v-acs);color:var(--v-act);font-weight:700;line-height:var(--v-pill,34px);white-space:nowrap;transition:background .3s,color .3s}
+.voice .vnum{position:relative;display:inline-block;vertical-align:baseline;border-radius:10px;padding:0 8px;background:var(--v-acs);color:var(--v-act);font-weight:500;line-height:var(--v-pill,34px);white-space:nowrap;transition:background .3s,color .3s}
 .voice .vnum::after{content:"";position:absolute;inset:-5px -3px}
 .voice .vnum.warn{background:var(--v-ws);color:var(--v-wt)}
 .voice .vnum[aria-pressed=true]{background:var(--v-act);color:var(--ha-card-background,var(--card-background-color,#fff))}
@@ -1330,7 +1408,7 @@ ha-card.light{--v-w:#b45500;--v-wt:#a14a00;--v-ws:rgba(230,115,0,.15);--v-onw:#f
 .head{gap:12px;min-height:44px;padding:0;margin-bottom:14px}.hic{width:40px;height:40px;min-width:40px;background:var(--v-acs);color:var(--v-act)}.hic ha-icon{--mdc-icon-size:24px}
 .htitle{font-size:14px;font-weight:500;line-height:20px}.hsub{line-height:16px;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow-wrap:anywhere}.hsub.err{color:var(--v-err)}
 .hs{font:inherit;min-width:44px;min-height:44px;border:0;margin:0;padding:0;background:none;color:var(--primary-text-color);text-align:right;cursor:pointer;flex:none;max-width:40%}.hs:disabled{cursor:default}
-.hs b{display:block;font-size:30px;font-weight:500;line-height:32px}.hs span{display:block;font-size:12px;line-height:16px;font-weight:500}
+.hs b{display:block;font-size:30px;font-weight:400;line-height:32px}.hs span{display:block;font-size:12px;line-height:16px;font-weight:400}
 .refresh{width:44px;height:44px;min-width:44px;margin:0 -8px 0 -6px}
 .box{margin-bottom:0}
 @media (prefers-reduced-motion:reduce){.voice *,.refresh ha-icon{animation:none!important;transition:none!important}}
