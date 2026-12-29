@@ -84,6 +84,9 @@
         "state_attributes": {
           "text": {
             "name": "Testo completo"
+          },
+          "links": {
+            "name": "Collegamenti ai sensori"
           }
         }
       },
@@ -92,6 +95,9 @@
         "state_attributes": {
           "tips": {
             "name": "Consigli"
+          },
+          "links": {
+            "name": "Collegamenti ai sensori"
           }
         }
       },

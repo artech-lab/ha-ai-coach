@@ -61,7 +61,7 @@ async def test_run_analysis_updates_every_entity(hass: HomeAssistant, ai_calls) 
     assert call["entity_id"] == "ai_task.local_model"
     assert "- Home power: 450 W" in call["instructions"]
     assert "Topic of the analysis: energy use of the home." in call["instructions"]
-    assert set(call["structure"]) == {"summary", "score", "tips", "confidence"}
+    assert set(call["structure"]) == {"summary", "score", "tips", "confidence", "limits"}
 
     assert hass.states.get("sensor.ai_coach_energy_score").state == "64"
     assert hass.states.get("sensor.ai_coach_energy_confidence").state == "8"
@@ -74,6 +74,7 @@ async def test_run_analysis_updates_every_entity(hass: HomeAssistant, ai_calls) 
     assert hass.states.get("sensor.ai_coach_energy_last_analysis").state not in ("unknown", "unavailable")
     assert events[0].data["score"] == 64
     assert events[0].data["config_entry_id"] == entry.entry_id
+    assert "links" not in events[0].data
 
     # the result survives a reload
     await hass.config_entries.async_reload(entry.entry_id)
@@ -86,6 +87,7 @@ async def test_action_returns_the_result_and_reports_failures(hass: HomeAssistan
     result = await hass.services.async_call(
         DOMAIN, "run_analysis", {"config_entry_id": entry.entry_id}, blocking=True, return_response=True
     )
+    assert set(result) == {"time", "summary", "score", "confidence", "tips"}
     assert result["score"] == 64
 
     hass.data["fail"] = True
@@ -162,3 +164,19 @@ def test_in_window() -> None:
     assert in_window(time(23), time(22), time(6))
     assert in_window(time(5), time(22), time(6))
     assert not in_window(time(12), time(22), time(6))
+
+
+async def test_numbers_are_linked_to_the_values_sent_to_the_ai(hass: HomeAssistant, ai_calls) -> None:
+    hass.states.async_set("sensor.home_power", "450", {"unit_of_measurement": "W", "friendly_name": "Home power"})
+    hass.states.async_set("sensor.server", "99.9", {"unit_of_measurement": "W", "friendly_name": "Server"})
+    entry = await _setup(hass, prompt_template="{{ coach_data }} {{ states('sensor.server') }}")
+    values = {"config_entry_id": entry.entry_id}
+    await hass.services.async_call(DOMAIN, "run_analysis", values, blocking=True, return_response=True)
+    await hass.async_block_till_done()
+    links = hass.states.get("sensor.ai_coach_energy_summary").attributes["links"]
+    assert [x["entity_id"] for x in links[0]] == ["sensor.home_power"]
+    assert len(hass.states.get("sensor.ai_coach_energy_tips").attributes["links"]) == 2
+    assert {s.entity_id for s in entry.runtime_data.link_sources()} == {"sensor.home_power", "sensor.server"}
+
+    await entry.runtime_data.async_load()
+    assert entry.runtime_data.result.links[0] == links[0]

@@ -14,6 +14,7 @@ import re
 from typing import Any
 
 from .const import MAX_TIPS, SUMMARY_MAX
+from .links import restore_links
 
 LANGUAGES: dict[str, str] = {
     "en": "English",
@@ -61,6 +62,13 @@ STRUCTURE: dict[str, dict[str, Any]] = {
         "required": True,
         "selector": {"number": {"min": 1, "max": 10}},
     },
+    "limits": {
+        "description": "For each measured value cited in the summary or in the tips that has a sensible threshold, "
+        "one line: the value with its unit exactly as written in the text, a vertical bar, then min or max and the "
+        "threshold as a plain number in the same unit. Examples: 18.2 °C | min 20 and 1180 ppm | max 800",
+        "required": False,
+        "selector": {"text": {"multiple": True}},
+    },
 }
 
 
@@ -73,17 +81,30 @@ class CoachResult:
     score: int | None = None
     confidence: int | None = None
     tips: list[str] = field(default_factory=list)
+    # One list per message (summary, then the tips): see links.py
+    links: list[list[dict[str, Any]]] = field(default_factory=list)
+
+    @property
+    def messages(self) -> list[str]:
+        """What the coach says, in order."""
+        return [self.summary, *self.tips]
 
     def as_dict(self) -> dict[str, Any]:
         """Serialisable form."""
         return asdict(self)
+
+    def as_answer(self) -> dict[str, Any]:
+        """What the event and the action return: the links are only for the card."""
+        return {key: value for key, value in self.as_dict().items() if key != "links"}
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> CoachResult | None:
         """Restore a stored result; None if it is not usable."""
         if not isinstance(data, Mapping) or not isinstance(data.get("time"), str):
             return None
-        return normalize_result(data, data["time"])
+        result = normalize_result(data, data["time"])
+        result.links = restore_links(data.get("links"), len(result.messages))
+        return result
 
 
 def language_name(code: str | None) -> str:

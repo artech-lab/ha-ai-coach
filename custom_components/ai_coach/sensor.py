@@ -59,12 +59,12 @@ SENSORS: tuple[CoachSensorDescription, ...] = (
     CoachSensorDescription(
         key="summary",
         value_fn=_summary,
-        attrs_fn=lambda c: {"text": c.result.summary} if c.result else None,
+        attrs_fn=lambda c: {"text": c.result.summary, "links": c.result.links[:1]} if c.result else None,
     ),
     CoachSensorDescription(
         key="tips",
         value_fn=lambda c: len(c.result.tips) if c.result else None,
-        attrs_fn=lambda c: {"tips": list(c.result.tips)} if c.result else None,
+        attrs_fn=lambda c: {"tips": list(c.result.tips), "links": c.result.links[1:]} if c.result else None,
     ),
     CoachSensorDescription(
         key="last_analysis",
@@ -89,6 +89,7 @@ class CoachSensor(CoachEntity, SensorEntity):
     """An AI Coach sensor."""
 
     entity_description: CoachSensorDescription
+    _unrecorded_attributes = frozenset({"links"})
 
     @property
     def native_value(self) -> Any:

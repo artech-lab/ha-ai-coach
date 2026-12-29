@@ -16,6 +16,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import datetime, time
 import logging
+import math
 from time import monotonic
 from typing import Any
 
@@ -48,6 +49,7 @@ from .const import (
     SETUP_DELAY_S,
     STORAGE_VERSION,
 )
+from .links import Source, build_links
 from .prompt import (
     STRUCTURE,
     THEME_EXAMPLE,
@@ -105,6 +107,7 @@ class Coach:
         self.running = False
         self.last_error: str | None = None
         self.last_duration: float | None = None
+        self._template_ids: set[str] = set()  # entities read by the prompt template
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}")
         self._unsubs: list[CALLBACK_TYPE] = []
 
@@ -206,6 +209,22 @@ class Coach:
             )
         return data_text(lines)
 
+    def link_sources(self) -> list[Source]:
+        """Numeric values the AI can cite: the sources and what the prompt template reads."""
+        out = []
+        for entity_id in dict.fromkeys([*self.source_ids(), *sorted(self._template_ids)]):
+            state = self.hass.states.get(entity_id)
+            if state is None or entity_id.split(".")[0] not in ("sensor", "number", "input_number"):
+                continue
+            try:
+                value = float(state.state)
+            except ValueError:
+                continue
+            if math.isfinite(value):
+                unit = state.attributes.get("unit_of_measurement")
+                out.append(Source(entity_id, state.name, self._area_name(entity_id), value, unit))
+        return out
+
     def resolve_ai_entity(self) -> str | None:
         """The configured AI Task entity, else the first available one."""
         if self.ai_task_entity and self.hass.states.get(self.ai_task_entity):
@@ -215,22 +234,24 @@ class Coach:
 
     def build_prompt(self) -> str:
         """Instructions for the AI task: the user's template, or the default prompt."""
+        self._template_ids = set()
         language = language_name(self.hass.config.language)
         data = self.data_block()
         when = dt_util.now().strftime("%A %d/%m/%Y %H:%M")
         if self.prompt_template.strip():
             template = Template(self.prompt_template, self.hass)
-            return str(
-                template.async_render(
-                    {
-                        "coach_data": data,
-                        "topic": self.topic,
-                        "language": language,
-                        "instructions": self.instructions,
-                    },
-                    parse_result=False,
-                )
+            info = template.async_render_to_info(
+                {
+                    "coach_data": data,
+                    "topic": self.topic,
+                    "language": language,
+                    "instructions": self.instructions,
+                },
+                parse_result=False,
             )
+            text = str(info.result())
+            self._template_ids = set(info.entities) | set(self.hass.states.async_entity_ids(info.domains))
+            return text
         base = (self.hass.config.language or "en").split("-")[0]
         return default_prompt(self.topic, data, when, language, THEME_EXAMPLE.get(base, "Energy"), self.instructions)
 
@@ -244,6 +265,7 @@ class Coach:
         started = monotonic()
         try:
             prompt = self.build_prompt()
+            sources = self.link_sources()  # now: the values can change while the AI writes
             data: dict[str, Any] = {
                 "task_name": f"{DOMAIN}_{self.entry.title}",
                 "instructions": prompt,
@@ -258,6 +280,7 @@ class Coach:
             if not isinstance(payload, dict):
                 raise HomeAssistantError("The AI task returned no structured data")
             result = normalize_result(payload, dt_util.utcnow().isoformat())
+            result.links = build_links(result.messages, sources, payload.get("limits"))
         except Exception as err:
             self.last_error = str(err) or type(err).__name__
             _LOGGER.warning("Analysis of %s failed: %s", self.entry.title, self.last_error)
@@ -267,7 +290,7 @@ class Coach:
             self.last_error = None
             self.hass.bus.async_fire(
                 EVENT_ANALYSIS_COMPLETED,
-                {"config_entry_id": self.entry.entry_id, "name": self.entry.title, **result.as_dict()},
+                {"config_entry_id": self.entry.entry_id, "name": self.entry.title, **result.as_answer()},
             )
             return result
         finally:
@@ -279,6 +302,7 @@ class Coach:
     async def async_set_result(self, values: dict[str, Any]) -> CoachResult:
         """Write a result by hand (migration from helpers, or results produced elsewhere)."""
         self.result = normalize_result(values, dt_util.utcnow().isoformat())
+        self.result.links = build_links(self.result.messages, self.link_sources())
         self.last_error = None
         await self._async_save()
         self._notify()

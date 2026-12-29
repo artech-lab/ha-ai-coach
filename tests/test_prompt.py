@@ -57,4 +57,5 @@ def test_default_prompt() -> None:
     assert '"Energia: ..."' in prompt
     assert "Night tariff after 23:00." in prompt
     assert "Additional instructions" not in default_prompt("t", "d", "w", "English", "Energy")
-    assert set(STRUCTURE) == {"summary", "score", "tips", "confidence"}
+    assert set(STRUCTURE) == {"summary", "score", "tips", "confidence", "limits"}
+    assert STRUCTURE["limits"]["required"] is False

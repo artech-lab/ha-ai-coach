@@ -73,7 +73,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
                 translation_key="analysis_failed",
                 translation_placeholders={"name": coach.entry.title, "error": str(err)},
             ) from err
-        return result.as_dict() if result else {}
+        return result.as_answer() if result else {}
 
     async def set_result(call: ServiceCall) -> None:
         values = {k: v for k, v in call.data.items() if k != ATTR_CONFIG_ENTRY_ID}

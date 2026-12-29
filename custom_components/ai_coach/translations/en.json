@@ -84,6 +84,9 @@
         "state_attributes": {
           "text": {
             "name": "Full text"
+          },
+          "links": {
+            "name": "Links to the sensors"
           }
         }
       },
@@ -92,6 +95,9 @@
         "state_attributes": {
           "tips": {
             "name": "Tips"
+          },
+          "links": {
+            "name": "Links to the sensors"
           }
         }
       },
