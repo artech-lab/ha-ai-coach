@@ -230,6 +230,18 @@ test("home speaker", SPK, async (x) => {
   assert.equal(await x.calls("media_player.media_stop"), 1);
   assert.equal(await x.js(() => window.card._player.q), 0, "it starts again from the beginning of the message");
 });
+test("another text-to-speech service, here and on a speaker", { ...SPK, engines: ["tts.assist", "tts.other"] }, async (x) => {
+  const listen = async () => { await x.q(".vplay").click(); await x.speaking(); await x.q(".vplay").click(); };
+  await listen();
+  assert.equal(await x.js(() => window.ha.log.api[0].engine_id), "tts.assist", "without a choice, the first one");
+  await x.js(() => { window.ha.log.api.length = 0; window.card.setConfig({ entity: "sensor.ai_coach_demo_score", tts_entity: "tts.other", speakers: ["media_player.kitchen"] }); });
+  await x.p.waitForFunction(() => window.card._tts);
+  await listen();
+  assert.deepEqual(await x.js(() => [...new Set(window.ha.log.api.map((a) => a.engine_id))]), ["tts.other"], "the audio of the first service is not reused");
+  await x.q(".vspk").click();
+  await listen();
+  assert.deepEqual(await x.js(() => window.ha.log.services.find((s) => s.call === "tts.speak").target), { entity_id: "tts.other" });
+});
 test("home speaker: stopping before the voice is ready leaves the music alone", SPK, async (x) => {
   await x.js(() => { window.ha.slow = 400; });
   await x.q(".vspk").click(); await x.q(".vplay").click(); await x.q(".vplay").click();

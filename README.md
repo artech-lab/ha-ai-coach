@@ -145,7 +145,7 @@ history. Every option is in the visual editor.
 | `entity` | Any sensor of the coach |
 | `name`, `icon`, `color` | Title, icon and colour |
 | `layout` | `voice` (default), `full` or `compact` |
-| `tts_entity` | Voice layout: the `tts` entity. Empty: the first one that speaks the language of Home Assistant |
+| `tts_entity` | Voice layout: the text-to-speech service (a `tts` entity). Empty: the first one that speaks the language of Home Assistant |
 | `speakers` | Voice layout: media players to choose from, besides the device in use. Empty: only this device |
 
 ### Voice layout
@@ -156,6 +156,8 @@ history. Every option is in the visual editor.
 - **Choose the speaker**: with `speakers` set, the button at the top of the box switches between *Here* (the
   device in your hand) and those media players. On a speaker the voice cannot be paused: after a stop it starts
   again from the beginning of the message.
+- **Choose the voice**: `tts_entity`, *Text-to-speech service* in the visual editor, can be any `tts` entity. It
+  does not depend on the voice of Assist, which stays as it is, and every card can have its own.
 - **Coloured values** come from a sensor: tap one to see its last 24 hours. The colour of the card means fine,
   or that there is no threshold; orange means beyond the limit, with an arrow when the colour of the card is
   similar to orange.

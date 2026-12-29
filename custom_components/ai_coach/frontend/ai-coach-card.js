@@ -163,9 +163,9 @@ const ACC_I18N = {
     v_next: "Next message",
     v_bars: "{name}, last 24 hours: from {min} to {max}",
     ed_layout_voice: "Voice: messages read aloud",
-    ed_tts_entity: "Voice (text-to-speech)",
+    ed_tts_entity: "Text-to-speech service",
     ed_speakers: "Speakers",
-    edh_tts_entity: "Empty: the first one that speaks the language of Home Assistant.",
+    edh_tts_entity: "The voice of this card. It does not depend on the one of Assist. Empty: the first one that speaks the language of Home Assistant.",
     edh_speakers: "Media players to choose from, besides the device you are using. Empty: the voice comes only from this device.",
   },
   it: {
@@ -263,9 +263,9 @@ const ACC_I18N = {
     v_next: "Messaggio successivo",
     v_bars: "{name}, ultime 24 ore: da {min} a {max}",
     ed_layout_voice: "Voce: messaggi letti ad alta voce",
-    ed_tts_entity: "Voce (sintesi vocale)",
+    ed_tts_entity: "Servizio di sintesi vocale (TTS)",
     ed_speakers: "Altoparlanti",
-    edh_tts_entity: "Vuoto: la prima che parla la lingua di Home Assistant.",
+    edh_tts_entity: "La voce di questa card. Non dipende da quella di Assist. Vuoto: il primo servizio che parla la lingua di Home Assistant.",
     edh_speakers: "Lettori multimediali tra cui scegliere, oltre al dispositivo che stai usando. Vuoto: la voce esce solo da questo dispositivo.",
   },
   de: {
@@ -363,9 +363,9 @@ const ACC_I18N = {
     v_next: "Nächste Nachricht",
     v_bars: "{name}, letzte 24 Stunden: von {min} bis {max}",
     ed_layout_voice: "Stimme: vorgelesene Nachrichten",
-    ed_tts_entity: "Stimme (Sprachausgabe)",
+    ed_tts_entity: "Sprachausgabedienst (TTS)",
     ed_speakers: "Lautsprecher",
-    edh_tts_entity: "Leer: die erste, die die Sprache von Home Assistant spricht.",
+    edh_tts_entity: "Die Stimme dieser Karte. Sie ist unabhängig von der von Assist. Leer: der erste Dienst, der die Sprache von Home Assistant spricht.",
     edh_speakers: "Mediaplayer zur Auswahl, zusätzlich zum Gerät, das du gerade verwendest. Leer: Die Stimme kommt nur aus diesem Gerät.",
   }
 };

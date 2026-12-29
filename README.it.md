@@ -147,7 +147,7 @@ apre la sua cronologia. Ogni opzione è nell'editor visuale.
 | `entity` | Un sensore qualsiasi del coach |
 | `name`, `icon`, `color` | Titolo, icona e colore |
 | `layout` | `voice` (predefinito), `full` o `compact` |
-| `tts_entity` | Layout voce: l'entità `tts`. Vuoto: la prima che parla la lingua di Home Assistant |
+| `tts_entity` | Layout voce: il servizio di sintesi vocale (un'entità `tts`). Vuoto: il primo che parla la lingua di Home Assistant |
 | `speakers` | Layout voce: lettori multimediali tra cui scegliere, oltre al dispositivo in uso. Vuoto: solo questo dispositivo |
 
 ### Layout voce
@@ -158,6 +158,8 @@ apre la sua cronologia. Ogni opzione è nell'editor visuale.
 - **Scegliere l'altoparlante**: con `speakers` impostato, il pulsante in alto nel riquadro passa da *Qui* (il
   dispositivo che hai in mano) a quei lettori multimediali. Su un altoparlante la voce non si può mettere in
   pausa: dopo uno stop riparte dall'inizio del messaggio.
+- **Scegliere la voce**: `tts_entity`, *Servizio di sintesi vocale (TTS)* nell'editor visuale, può essere una
+  qualsiasi entità `tts`. Non dipende dalla voce di Assist, che resta com'è, e ogni card può avere la sua.
 - **I valori colorati** vengono da un sensore: toccane uno per vedere le sue ultime 24 ore. Il colore della card
   vuol dire a posto, o senza una soglia; l'arancione vuol dire oltre il limite, con una freccia quando il colore
   della card somiglia all'arancione.

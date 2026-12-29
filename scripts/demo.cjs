@@ -179,7 +179,7 @@ function mount(o) {
         for (const id of m.entity_ids) if (o.history !== "none") out[id] = day(id);
         return out;
       }
-      if (m.type === "tts/engine/list") return { providers: ha.tts === "none" ? [] : [{ engine_id: "tts.demo", supported_languages: [m.language] }] };
+      if (m.type === "tts/engine/list") return { providers: ha.tts === "none" ? [] : (o.engines || ["tts.demo"]).map((id) => ({ engine_id: id, supported_languages: [m.language] })) };
       if (m.type === "frontend/get_user_data") return { value: o.stored || null };
       return null;
     },
