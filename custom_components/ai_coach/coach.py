@@ -279,8 +279,9 @@ class Coach:
             payload = (response or {}).get("data")
             if not isinstance(payload, dict):
                 raise HomeAssistantError("The AI task returned no structured data")
-            result = normalize_result(payload, dt_util.utcnow().isoformat())
-            result.links = build_links(result.messages, sources, payload.get("limits"))
+            result = normalize_result(payload, dt_util.utcnow().isoformat(), self.hass.config.language)
+            _LOGGER.debug("Key values of %s: %s", self.entry.title, payload.get("key_values"))
+            result.links = build_links(result.messages, sources, payload.get("key_values"))
         except Exception as err:
             self.last_error = str(err) or type(err).__name__
             _LOGGER.warning("Analysis of %s failed: %s", self.entry.title, self.last_error)
@@ -301,7 +302,7 @@ class Coach:
 
     async def async_set_result(self, values: dict[str, Any]) -> CoachResult:
         """Write a result by hand (migration from helpers, or results produced elsewhere)."""
-        self.result = normalize_result(values, dt_util.utcnow().isoformat())
+        self.result = normalize_result(values, dt_util.utcnow().isoformat(), self.hass.config.language)
         self.result.links = build_links(self.result.messages, self.link_sources())
         self.last_error = None
         await self._async_save()
@@ -336,4 +337,5 @@ class Coach:
             "last_duration_s": self.last_duration,
             "result_time": self.result.time if self.result else None,
             "tips": len(self.result.tips) if self.result else 0,
+            "linked_values": [len(links) for links in self.result.links] if self.result else [],
         }

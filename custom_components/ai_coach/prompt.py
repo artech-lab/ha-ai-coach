@@ -9,9 +9,11 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass, field
+import html
 import math
 import re
 from typing import Any
+import unicodedata
 
 from .const import MAX_TIPS, SUMMARY_MAX
 from .links import restore_links
@@ -41,9 +43,15 @@ LANGUAGES: dict[str, str] = {
 # An example theme label in the answer language, so the model writes the chips in it.
 THEME_EXAMPLE: dict[str, str] = {"en": "Energy", "it": "Energia", "de": "Energie", "fr": "Energie", "es": "Energia"}
 
+# How to write: also in the structure, which is sent with the prompt templates of the users too.
+WRITING = (
+    "Write every measured value with digits and its unit symbol (18.2 °C, 1.1 L, 58 %). Use the correct spelling of "
+    "the language with all its accented letters (such as è, à, ù, ü), never an apostrophe or a plain letter instead"
+)
+
 STRUCTURE: dict[str, dict[str, Any]] = {
     "summary": {
-        "description": "Current situation in at most 220 characters, with the most relevant value",
+        "description": f"Current situation in at most 220 characters, with the most relevant value. {WRITING}",
         "required": True,
         "selector": {"text": {}},
     },
@@ -53,7 +61,18 @@ STRUCTURE: dict[str, dict[str, Any]] = {
         "selector": {"number": {"min": 5, "max": 100}},
     },
     "tips": {
-        "description": "3 to 5 actionable tips, each starting with a one-word theme label and a colon",
+        "description": "3 to 5 actionable tips, each starting with a one-word theme label and a colon, then the "
+        f"measured value it is about. {WRITING}",
+        "required": True,
+        "selector": {"text": {"multiple": True}},
+    },
+    # Not checked by Home Assistant: an answer without it is still valid.
+    "key_values": {
+        "description": "Every measured value cited in the summary and in the tips, one line each: the value with its "
+        "unit exactly as written in the text, a vertical bar and the name of the sensor exactly as written in the "
+        "data; when it has a sensible threshold also a bar, min or max and the threshold as a plain number in the "
+        "same unit. Only values read from the data, never targets, times or durations of the actions. Examples: "
+        "18.2 °C | Bedroom temperature | min 20 and 1180 ppm | Hall CO2 | max 800 and 1.1 L | Water today",
         "required": True,
         "selector": {"text": {"multiple": True}},
     },
@@ -61,13 +80,6 @@ STRUCTURE: dict[str, dict[str, Any]] = {
         "description": "Confidence from 1 to 10 about completeness and consistency of the data",
         "required": True,
         "selector": {"number": {"min": 1, "max": 10}},
-    },
-    "limits": {
-        "description": "For each measured value cited in the summary or in the tips that has a sensible threshold, "
-        "one line: the value with its unit exactly as written in the text, a vertical bar, then min or max and the "
-        "threshold as a plain number in the same unit. Examples: 18.2 °C | min 20 and 1180 ppm | max 800",
-        "required": False,
-        "selector": {"text": {"multiple": True}},
     },
 }
 
@@ -103,7 +115,9 @@ class CoachResult:
         if not isinstance(data, Mapping) or not isinstance(data.get("time"), str):
             return None
         result = normalize_result(data, data["time"])
-        result.links = restore_links(data.get("links"), len(result.messages))
+        # the links are positions in the text: they hold only if it did not change
+        if result.messages == [data.get("summary"), *(data.get("tips") or [])]:
+            result.links = restore_links(data.get("links"), len(result.messages))
         return result
 
 
@@ -126,17 +140,78 @@ def _clamp(value: Any, low: int, high: int) -> int | None:
 _BULLET = re.compile(r"^(?:[-*•]|\d+[.)])\s+")
 
 
-def normalize_result(data: Mapping[str, Any], when: str) -> CoachResult:
+# UTF-8 read as Windows-1252 ("Ã¨" for "è", "Â°" for "°", "â€™" for "’"), the usual damage on the way.
+_CP1252 = "\u0080-\u00bf€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸŽž"
+_MOJIBAKE = re.compile(f"[ÂÃ][{_CP1252}]|â[{_CP1252}]{{2}}")
+_ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})")
+_IT_APOSTROPHE = re.compile(r"(?<!\w)(?<!\s['’])(?<!^['’])([^\W\d_]*[aeiou])['’´`](?![\w'’])", re.I)
+_IT_GRAVE = str.maketrans("aeiouAEIOU", "àèìòùÀÈÌÒÙ")
+# Words that really end with an apostrophe.
+_IT_CUT = {"po", "mo", "be", "va", "fa", "da", "di", "sta", "to", "de", "ne", "a", "co", "que", "ca", "vo", "su", "i"}
+_IT_ACCENTED = (
+    "umidità qualità quantità attività intensità densità velocità capacità possibilità affidabilità priorità "
+    "continuità elettricità luminosità città più già così può perché poiché finché affinché benché cioè però "
+    "lunedì martedì mercoledì giovedì venerdì"
+)
+_IT_PLAIN = {w.translate(str.maketrans("àèéìòù", "aeeiou")): w for w in _IT_ACCENTED.split()}
+_IT_PLAIN_WORD = re.compile(rf"\b(?:{'|'.join(_IT_PLAIN)})\b(?!['’´`])", re.I)
+
+
+def _repair(match: re.Match[str]) -> str:
+    raw = bytearray()
+    for char in match.group():
+        try:
+            raw += char.encode("cp1252")
+        except UnicodeEncodeError:
+            raw += char.encode("latin-1")
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return match.group()
+
+
+def _accent(match: re.Match[str]) -> str:
+    word = match.group(1)
+    low = word.lower()
+    if low in _IT_CUT:
+        return match.group()
+    if (low.endswith("che") and len(low) > 3) or low == "se":
+        return word[:-1] + ("É" if word[-1].isupper() else "é")
+    return word[:-1] + word[-1].translate(_IT_GRAVE)
+
+
+def _plain_word(match: re.Match[str]) -> str:
+    word, right = match.group(), _IT_PLAIN[match.group().lower()]
+    return right.upper() if word.isupper() else right.capitalize() if word[0].isupper() else right
+
+
+def clean_text(text: Any, language: str | None = None) -> str:
+    """Text of the AI with its accented letters: for the card, the notifications and the voice.
+
+    Models and what is in between can lose them: wrong encodings, escapes, separate
+    accents and, in Italian, an apostrophe or nothing in place of the accent.
+    """
+    out = html.unescape(str(text or ""))
+    out = _ESCAPE.sub(lambda m: m.group() if 0xD800 <= int(m[1], 16) <= 0xDFFF else chr(int(m[1], 16)), out)
+    out = unicodedata.normalize("NFC", _MOJIBAKE.sub(_repair, out)).replace("\ufffd", "").strip()
+    if (language or "").replace("_", "-").split("-")[0].lower() == "it":
+        if not re.search(r"(?:^|\s)['‘]\w", out):  # 'quoted text' ends with an apostrophe too
+            out = _IT_APOSTROPHE.sub(_accent, out)
+        out = _IT_PLAIN_WORD.sub(_plain_word, out)
+    return out
+
+
+def normalize_result(data: Mapping[str, Any], when: str, language: str | None = None) -> CoachResult:
     """Validate the structured output of the AI task."""
     tips = data.get("tips")
     if isinstance(tips, str):
         tips = tips.splitlines()
     if not isinstance(tips, list | tuple):
         tips = []
-    clean = [_BULLET.sub("", str(t).strip()) for t in tips if t is not None and str(t).strip()]
+    clean = [text for t in tips if (text := _BULLET.sub("", clean_text(t, language)))]
     return CoachResult(
         time=when,
-        summary=str(data.get("summary") or "").strip()[:SUMMARY_MAX],
+        summary=clean_text(data.get("summary"), language)[:SUMMARY_MAX],
         score=_clamp(data.get("score"), 0, 100),
         confidence=_clamp(data.get("confidence"), 0, 10),
         tips=clean[:MAX_TIPS],
@@ -187,5 +262,9 @@ def default_prompt(topic: str, data: str, when: str, language: str, theme_exampl
             "40-59 needs attention, 5-39 critical.",
             "4. confidence: from 1 to 10, only about how complete and consistent the data is (10 = every value "
             "available and coherent), not about how good the situation is.",
+            "5. key_values: every measured value you cited in the summary and in the tips, one per line, as "
+            '"value unit | sensor name | min or max threshold", with the value as written in your text and the name '
+            "as written in the data. Leave out the threshold when there is no sensible one, and never list targets.",
+            f"{WRITING}.",
         ]
     )

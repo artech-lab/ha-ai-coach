@@ -1,8 +1,11 @@
 """Pure functions of the AI request."""
 
+import pytest
+
 from custom_components.ai_coach.prompt import (
     STRUCTURE,
     CoachResult,
+    clean_text,
     data_line,
     data_text,
     default_prompt,
@@ -40,6 +43,38 @@ def test_result_round_trip() -> None:
     assert CoachResult.from_dict({"time": 5}) is None
 
 
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("L'umiditÃ\u00a0 Ã¨ al 58 %, 24Â°C, lâ€™aria", "L'umidità è al 58 %, 24°C, l’aria"),
+        ("Umidit\\u00e0 pi\\u00f9 alta &egrave; 5 \u00b5g", "Umidità più alta è 5 \u00b5g"),
+        ("Umidita\u0300 e\u0300", "Umidità è"),
+        (
+            "E' alta perche' l'umidita' e' troppa, un po' piu' di ieri",
+            "È alta perché l'umidità è troppa, un po' più di ieri",
+        ),
+        ("Umidita alta, puo salire: gia piu di ieri", "Umidità alta, può salire: già più di ieri"),
+        ("Imposta 'casa' e 'notte'", "Imposta 'casa' e 'notte'"),
+        ("L'aria è già pulita, città", "L'aria è già pulita, città"),
+    ],
+)
+def test_accented_letters_are_repaired(raw: str, expected: str) -> None:
+    assert clean_text(raw, "it-IT") == expected
+    assert clean_text(expected, "it") == expected
+
+
+def test_italian_rules_only_in_italian() -> None:
+    assert clean_text("The windows' piu", "en") == "The windows' piu"
+    assert clean_text(None) == ""
+
+
+def test_stored_links_are_dropped_when_the_text_changes() -> None:
+    link = {"start": 0, "end": 1, "entity_id": "sensor.a", "value": 1}
+    stored = {"time": "t", "summary": "è 5", "tips": [], "links": [[link]]}
+    assert CoachResult.from_dict(stored).links == [[link]]
+    assert CoachResult.from_dict({**stored, "summary": "Ã¨ 5"}).links == []
+
+
 def test_data_lines_match_the_card() -> None:
     assert data_line("Living room CO2", "Living room", "1180", "ppm") == "- Living room CO2 [Living room]: 1180 ppm"
     assert data_line("Humidity", None, "unavailable", "%") == "- Humidity: unavailable"
@@ -57,5 +92,5 @@ def test_default_prompt() -> None:
     assert '"Energia: ..."' in prompt
     assert "Night tariff after 23:00." in prompt
     assert "Additional instructions" not in default_prompt("t", "d", "w", "English", "Energy")
-    assert set(STRUCTURE) == {"summary", "score", "tips", "confidence", "limits"}
-    assert STRUCTURE["limits"]["required"] is False
+    assert set(STRUCTURE) == {"summary", "score", "tips", "confidence", "key_values"}
+    assert "key_values:" in prompt and "accented letters" in prompt

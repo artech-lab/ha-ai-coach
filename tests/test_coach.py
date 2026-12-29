@@ -30,7 +30,7 @@ def ai_calls(hass: HomeAssistant) -> list[dict[str, Any]]:
         calls.append(dict(call.data))
         if hass.data.get("fail"):
             raise HomeAssistantError("model not found")
-        return {"conversation_id": "x", "data": dict(ANSWER)}
+        return {"conversation_id": "x", "data": {**ANSWER, **hass.data.get("answer", {})}}
 
     hass.services.async_register("ai_task", "generate_data", generate, supports_response=SupportsResponse.ONLY)
     hass.states.async_set("ai_task.local_model", "unknown")
@@ -61,7 +61,7 @@ async def test_run_analysis_updates_every_entity(hass: HomeAssistant, ai_calls) 
     assert call["entity_id"] == "ai_task.local_model"
     assert "- Home power: 450 W" in call["instructions"]
     assert "Topic of the analysis: energy use of the home." in call["instructions"]
-    assert set(call["structure"]) == {"summary", "score", "tips", "confidence", "limits"}
+    assert set(call["structure"]) == {"summary", "score", "tips", "confidence", "key_values"}
 
     assert hass.states.get("sensor.ai_coach_energy_score").state == "64"
     assert hass.states.get("sensor.ai_coach_energy_confidence").state == "8"
@@ -164,6 +164,32 @@ def test_in_window() -> None:
     assert in_window(time(23), time(22), time(6))
     assert in_window(time(5), time(22), time(6))
     assert not in_window(time(12), time(22), time(6))
+
+
+async def test_italian_answer_with_declared_values_and_damaged_accents(hass: HomeAssistant, ai_calls) -> None:
+    hass.config.language = "it"
+    unit, name = "unit_of_measurement", "friendly_name"
+    hass.states.async_set("sensor.home_power", "1184", {unit: "W", name: "Home power"})
+    hass.states.async_set("sensor.hum", "58", {unit: "%", name: "Living room humidity"})
+    entry = await _setup(hass, entities=["sensor.home_power", "sensor.hum"])
+    hass.data["answer"] = {
+        "summary": "L'umidita' e' al 58 %.",
+        "tips": ["Aria: 58 %, apri per 10 min.", "Energia: 1,2 kW, piÃ¹ del solito."],
+        "key_values": ["58 % | Living room humidity | max 60", "1,2 kW | Home power | max 1"],
+    }
+    values = {"config_entry_id": entry.entry_id}
+    await hass.services.async_call(DOMAIN, "run_analysis", values, blocking=True, return_response=True)
+    await hass.async_block_till_done()
+    summary = hass.states.get("sensor.ai_coach_energy_summary").attributes
+    tips = hass.states.get("sensor.ai_coach_energy_tips").attributes
+    assert summary["text"] == "L'umidità è al 58 %."
+    assert tips["tips"][1] == "Energia: 1,2 kW, più del solito."
+    found = [(x["entity_id"], x["limit"]) for links in (*summary["links"], *tips["links"]) for x in links]
+    assert found == [
+        ("sensor.hum", ["max", 60]),
+        ("sensor.hum", ["max", 60]),
+        ("sensor.home_power", ["max", 1000]),
+    ]
 
 
 async def test_numbers_are_linked_to_the_values_sent_to_the_ai(hass: HomeAssistant, ai_calls) -> None:

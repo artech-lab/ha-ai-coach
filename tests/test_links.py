@@ -2,7 +2,12 @@
 
 import pytest
 
-from custom_components.ai_coach.links import Source, build_links, link_numbers, parse_limits, restore_links
+from custom_components.ai_coach.links import Source, build_links, restore_links
+
+
+def link_numbers(text: str, sources: list[Source]) -> list[dict]:
+    return build_links([text], sources)[0]
+
 
 SOURCES = [
     Source("sensor.bedroom_t", "Temperatura", "Camera", 18.2, "°C"),
@@ -57,27 +62,80 @@ def test_offsets_are_utf16() -> None:
     assert (link["start"], link["end"]) == (10, 17)
 
 
-def test_limits() -> None:
-    assert parse_limits(["18.2 °C | min 20", "1180 ppm | MAX 800 ppm", "nonsense", None]) == [
-        (18.2, "°C", "min", 20.0),
-        (1180.0, "ppm", "max", 800.0),
-    ]
-    assert parse_limits(None) == []
-    links = build_links(["Camera 18,2 °C", "CO2 1.180 ppm"], SOURCES, ["18,2 °C | min 20"])
-    assert links[0][0]["limit"] == ["min", 20.0]
-    assert "limit" not in links[1][0]
+# Names in another language than the text, like many real installations.
+FOREIGN = [
+    Source("sensor.lr_h", "Living room humidity", None, 58.0, "%"),
+    Source("sensor.battery", "Phone battery", None, 58.0, "%"),
+    Source("sensor.water", "Daily hydration", None, 1.1, "L"),
+    Source("sensor.power", "Home power", None, 1184.0, "W"),
+    Source("sensor.sleep", "Sleep duration", None, 7.33, "h"),
+    Source("sensor.bed_t", "Bedroom temperature", None, 18.26, "°C"),
+    Source("sensor.steps", "Daily steps", None, 6850.0, "steps"),
+]
 
 
-def test_a_limit_counts_only_for_its_unit() -> None:
+@pytest.mark.parametrize(
+    ("text", "key", "written", "entity_id", "limit"),
+    [
+        ("Umidità: 58 %, vicina al 60 %.", "58 % | Living room humidity | max 60", "58 %", "sensor.lr_h", ["max", 60]),
+        ("Idratazione: 1,1 L finora.", "1,1 L | Daily hydration | min 2", "1,1 L", "sensor.water", ["min", 2]),
+        ("Idratazione: 1,1 litri finora.", "1,1 L | Daily hydration", "1,1 litri", "sensor.water", None),
+        ("Bevuti 1100 ml.", "1100 mL | Daily hydration | min 2000", "1100 ml", "sensor.water", ["min", 2]),
+        ("Consumo: 1,2 kW adesso.", "1,2 kW | Home power | max 1", "1,2 kW", "sensor.power", ["max", 1000]),
+        (
+            "Riposo: 7 h 20 min stanotte.",
+            "7 h 20 min | Sleep duration | min 8",
+            "7 h 20 min",
+            "sensor.sleep",
+            ["min", 8],
+        ),
+        ("Clima: 18,2 gradi.", "18,2 °C | Bedroom temperature | min 20", "18,2 gradi", "sensor.bed_t", ["min", 20]),
+        ("Passi: 6.850 finora.", "6.850 passi | Daily steps | min 8000", "6.850", "sensor.steps", ["min", 8000]),
+    ],
+)
+def test_declared_values(text: str, key: str, written: str, entity_id: str, limit: list | None) -> None:
+    (link,) = build_links([text], FOREIGN, [key])[0]
+    assert text[link["start"] : link["end"]] == written
+    assert link["entity_id"] == entity_id
+    assert link.get("limit") == limit
+
+
+@pytest.mark.parametrize(
+    ("text", "keys"),
+    [
+        ("Umidità al 58 %.", ["58 % | Sala"]),  # two sensors read 58 % and the name is of neither
+        ("Umidità al 45 %.", ["45 % | Living room humidity"]),  # never had that value
+        ("Umidità al 58 %.", ["58 °C | Living room humidity"]),  # another unit
+        ("Umidità al 58 %.", ["", "|", "nonsense", None, "x | y | min z"]),
+        ("Apri per 58 minuti.", ["58 % | Living room humidity"]),
+    ],
+)
+def test_wrong_declarations_are_ignored(text: str, keys: list) -> None:
+    assert build_links([text], FOREIGN, keys) == [[]]
+
+
+def test_declared_twins_are_told_apart_by_area_or_sentence() -> None:
     twins = [
-        Source("sensor.bath_t", "Temperatura", "Bagno", 20.0, "°C"),
-        Source("sensor.bath_h", "Umidità", "Bagno", 20.0, "%"),
+        Source("sensor.a", "Temperatura", "Camera", 20.4, "°C"),
+        Source("sensor.b", "Temperatura", "Studio", 20.4, "°C"),
     ]
-    links = build_links(["Umidità in bagno 20 %."], twins, ["20 °C | min 21", "20 % | min 40"])
-    assert links[0][0]["limit"] == ["min", 40.0]
-    assert "limit" not in build_links(["Umidità in bagno 20 %."], twins, ["20 °C | min 21"])[0][0]
-    steps = build_links(["Hai fatto 6.850 passi"], SOURCES, ["6.850 passi | min 8000"])
-    assert steps[0][0]["limit"] == ["min", 8000.0]
+    assert build_links(["Ci sono 20,4 °C."], twins, ["20,4 °C | Temperatura [Studio]"])[0][0]["entity_id"] == "sensor.b"
+    assert build_links(["Ci sono 20,4 °C."], twins, ["20,4 °C | Temperatura"]) == [[]]
+    assert build_links(["Nello studio 20,4 °C."], twins, ["20,4 °C | Temperatura"])[0][0]["entity_id"] == "sensor.b"
+
+
+def test_a_limit_follows_the_sensor_in_every_message() -> None:
+    links = build_links(
+        ["In camera 18,2 °C.", "Camera a 18,2 °C."], SOURCES, ["18,2 °C | Temperatura [Camera] | min 20"]
+    )
+    assert [m[0]["limit"] for m in links] == [["min", 20.0]] * 2
+    assert "limit" not in build_links(["CO2 1.180 ppm"], SOURCES, ["18,2 °C | Temperatura | min 20"])[0][0]
+
+
+def test_a_declared_value_is_not_a_target_of_another_sensor() -> None:
+    keys = ["21 °C | Temperatura [Soggiorno]", "18,2 °C | Temperatura [Camera] | min 20"]
+    links = build_links(["Temperatura: in camera 18,2 °C, scalda fino a 21 °C."], SOURCES, keys)[0]
+    assert [x["entity_id"] for x in links] == ["sensor.bedroom_t"]
 
 
 def test_restore() -> None:
