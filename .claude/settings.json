@@ -4,7 +4,8 @@
     "allow": [
       "Bash(scripts/check.sh)",
       "Bash(scripts/check.sh:*)",
-      "Bash(python scripts/screenshots.py)",
+      "Bash(npm run screenshots)",
+      "Bash(npm run test:e2e)",
       "Bash(git status)",
       "Bash(git diff:*)",
       "Bash(git log:*)",

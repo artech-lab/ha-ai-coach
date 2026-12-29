@@ -14,7 +14,7 @@ the maintainer to confirm it. Speak the maintainer's language and stop at the fi
    `## [<version>] - <today, YYYY-MM-DD>` and add a new empty `## [Unreleased]` above it.
 3. Set `"version": "<version>"` in `custom_components/ai_coach/manifest.json`. This is the only
    place where the version is written.
-4. Run `scripts/check.sh`. If the look of the card changed, run `python scripts/screenshots.py` and show
+4. Run `scripts/check.sh`. If the look of the card changed, run `npm run screenshots` and show
    the new images to the maintainer.
 5. Show `git diff`, ask for confirmation, then commit `Release <version>` and push.
 6. Watch the **Validate** workflow (`gh run watch <id> --exit-status`): when HACS, Hassfest and the tests

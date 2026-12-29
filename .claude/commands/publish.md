@@ -20,7 +20,7 @@ anything that is visible outside this machine, and stop at the first error to ex
 6. HACS requirements, before the first push:
    `gh repo edit <owner>/ha-ai-coach --enable-issues --add-topic home-assistant,hacs,homeassistant-integration,ai,ai-task,llm,lovelace-card`
 7. `git push -u origin main`, then watch the **Validate** workflow. When it is green its `Release` job
-   publishes `v1.0.0` by itself. Fix and push again if a check fails.
+   publishes the version of `manifest.json` by itself. Fix and push again if a check fails.
 8. Ask the maintainer to try it on their own instance: add the repository to HACS / Marketplace as a
    custom repository of type Integration, install, restart, add the integration and the card.
 9. Optional, only if the maintainer asks: inclusion in the default store. Fork `hacs/default`, create a
