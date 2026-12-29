@@ -2,6 +2,7 @@
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories/)
 [![GitHub release](https://img.shields.io/github/v/release/artech-lab/ha-ai-coach)](https://github.com/artech-lab/ha-ai-coach/releases)
+[![Downloads](https://img.shields.io/github/downloads/artech-lab/ha-ai-coach/total)](https://github.com/artech-lab/ha-ai-coach/releases)
 [![Validate](https://github.com/artech-lab/ha-ai-coach/actions/workflows/validate.yml/badge.svg)](https://github.com/artech-lab/ha-ai-coach/actions/workflows/validate.yml)
 [![Licenza: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 
@@ -13,7 +14,7 @@ di Home Assistant, un **punteggio**, una breve **sintesi**, fino a cinque **cons
 **affidabili** i dati. I risultati sono entità normali, con cronologia e statistiche a lungo termine, e una
 card per le plance è inclusa.
 
-<img src="https://raw.githubusercontent.com/artech-lab/ha-ai-coach/main/images/preview.png" alt="La card con dati dimostrativi: layout completo con statistiche e grafico, layout compatto" width="760">
+<img src="https://raw.githubusercontent.com/artech-lab/ha-ai-coach/main/images/light-it.png" alt="La card con dati dimostrativi: il coach legge la sintesi, il grafico delle ultime 24 ore di un valore" width="760">
 
 <sub>Schermate realizzate con dati dimostrativi.</sub>
 
@@ -30,17 +31,22 @@ card per le plance è inclusa.
 - **Entità**: punteggio e affidabilità con statistiche a lungo termine, sintesi, consigli (come attributo
   elenco), ora dell'ultima analisi, analisi in corso, problema nell'analisi, pulsante *Esegui analisi*.
 - **Evento** `ai_coach_analysis_completed` dopo ogni analisi, per notifiche e automazioni.
-- **Card inclusa**, caricata automaticamente: fascia del punteggio, sintesi, consigli con un'etichetta
-  colorata per tema, barra di affidabilità; layout completo con fino a tre statistiche in tempo reale e un
-  grafico, oppure compatto.
+- **Un coach che parla**: la card inclusa, caricata automaticamente, legge ad alta voce la sintesi e i consigli,
+  sul telefono, sul tablet a muro o su un altoparlante di casa. Le parole si illuminano mentre parla, e quando
+  pronuncia un valore l'onda della voce diventa il grafico delle ultime 24 ore di quel sensore.
+- **Altri due layout**: completo, con consigli per tema, affidabilità, statistiche in tempo reale e un grafico,
+  oppure compatto.
 - **Qualunque fornitore AI** supportato da AI Task (OpenAI, Google Gemini, Anthropic, Ollama e altri), in
   locale o nel cloud. Le risposte seguono la lingua di Home Assistant.
-- **Interfaccia in inglese e italiano**; gli ID delle entità sono sempre in inglese.
+- **Interfaccia in inglese e italiano**, nella card anche in tedesco; gli ID delle entità sono sempre in inglese.
 
 ## Requisiti
 
 - Home Assistant **2025.8** o successivo.
 - Un'integrazione AI che fornisce un'entità **AI Task**. Il coach usa quella scelta, oppure la prima che trova.
+- Per ascoltare il coach, un'integrazione di [sintesi vocale](https://www.home-assistant.io/integrations/tts/)
+  con un'entità `tts` che parla la lingua di Home Assistant (Home Assistant Cloud, Piper, Google Translate e
+  altre). Senza, la card mostra testi e grafici.
 
 ## Installazione
 
@@ -48,11 +54,9 @@ card per le plance è inclusa.
 
 [![Apri la tua istanza di Home Assistant e apri questo repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=artech-lab&repository=ha-ai-coach&category=integration)
 
-1. Premi il pulsante qui sopra, oppure in HACS apri il menu (⋮) > **Repository personalizzati** e aggiungi
-   `https://github.com/artech-lab/ha-ai-coach` con tipo **Integrazione**.
-2. Scarica **AI Coach** e riavvia Home Assistant.
-
-Da Home Assistant 2026.11 HACS è integrato come **Marketplace**: i passaggi sono gli stessi.
+1. In HACS (*Marketplace* da Home Assistant 2026.11) cerca **AI Coach**. Se non compare, aggiungi
+   `https://github.com/artech-lab/ha-ai-coach` come repository personalizzato di tipo **Integrazione**.
+2. Scaricalo e riavvia Home Assistant.
 
 ### Manuale
 
@@ -93,7 +97,8 @@ variabili:
 | `instructions` | Le istruzioni aggiuntive |
 
 La risposta è sempre strutturata come `summary`, `score` (5-100), `tips` (3-5) e `confidence` (1-10), quindi
-descrivi questi quattro elementi nel prompt. Esempio: [`examples/prompt_template.jinja`](examples/prompt_template.jinja).
+descrivi questi quattro elementi nel prompt. Un quinto campo facoltativo, `limits`, viene chiesto
+dall'integrazione stessa e dà la soglia dei valori citati nel testo: non devi aggiungere nulla al template. Esempio: [`examples/prompt_template.jinja`](examples/prompt_template.jinja).
 
 ## Entità
 
@@ -103,8 +108,8 @@ Per un coach chiamato *Energy*:
 | --- | --- |
 | `sensor.ai_coach_energy_score` | Punteggio 0-100, con statistiche a lungo termine |
 | `sensor.ai_coach_energy_confidence` | Affidabilità 0-10 dei dati, con statistiche a lungo termine |
-| `sensor.ai_coach_energy_summary` | Sintesi (primi 255 caratteri); l'attributo `text` contiene la sintesi intera |
-| `sensor.ai_coach_energy_tips` | Numero di consigli; l'attributo `tips` contiene l'elenco |
+| `sensor.ai_coach_energy_summary` | Sintesi (primi 255 caratteri); l'attributo `text` contiene la sintesi intera, `links` i valori citati |
+| `sensor.ai_coach_energy_tips` | Numero di consigli; l'attributo `tips` contiene l'elenco, `links` i valori citati in ogni consiglio |
 | `sensor.ai_coach_energy_last_analysis` | Ora dell'ultima analisi; attributi `error`, `duration`, `topic` |
 | `binary_sensor.ai_coach_energy_analysing` | Acceso mentre l'AI lavora |
 | `binary_sensor.ai_coach_energy_problem` | Acceso se l'ultima analisi non è riuscita (il risultato precedente resta) |
@@ -132,16 +137,63 @@ color: amber
 icon: mdi:lightning-bolt
 ```
 
-Il titolo predefinito è il nome del coach; il pulsante aggiorna preme *Esegui analisi*. Aggiungi
-`layout: compact` per avere solo punteggio, sintesi e consigli. Il layout completo accetta anche fino a tre
+Con voce e altoparlanti scelti: [`examples/card.yaml`](examples/card.yaml).
+
+Il titolo predefinito è il nome del coach; il pulsante aggiorna preme *Esegui analisi*; toccando il punteggio si
+apre la sua cronologia. Ogni opzione è nell'editor visuale.
+
+| Opzione | Descrizione |
+| --- | --- |
+| `entity` | Un sensore qualsiasi del coach |
+| `name`, `icon`, `color` | Titolo, icona e colore |
+| `layout` | `voice` (predefinito), `full` o `compact` |
+| `tts_entity` | Layout voce: l'entità `tts`. Vuoto: la prima che parla la lingua di Home Assistant |
+| `speakers` | Layout voce: lettori multimediali tra cui scegliere, oltre al dispositivo in uso. Vuoto: solo questo dispositivo |
+
+### Layout voce
+
+- **Ascoltare**: tocca play. Il coach legge la sintesi e poi ogni consiglio; le frecce passano a un altro
+  messaggio, toccando l'onda si salta a quel punto, e dopo la fine play riparte dalla sintesi. La voce non parte
+  mai da sola, e si ferma quando arriva una nuova analisi o la card esce dallo schermo.
+- **Scegliere l'altoparlante**: con `speakers` impostato, il pulsante in alto nel riquadro passa da *Qui* (il
+  dispositivo che hai in mano) a quei lettori multimediali. Su un altoparlante la voce non si può mettere in
+  pausa: dopo uno stop riparte dall'inizio del messaggio.
+- **I valori colorati** vengono da un sensore: toccane uno per vedere le sue ultime 24 ore. Il colore della card
+  vuol dire a posto, o senza una soglia; l'arancione vuol dire oltre il limite, con una freccia quando il colore
+  della card somiglia all'arancione.
+- **Il grafico** ha una barra ogni mezz'ora, la media del sensore. La linea tratteggiata è il limite, le barre
+  arancioni lo superano, quelle mancanti sono i momenti in cui il sensore era offline. Passa il dito sulle barre
+  per leggere valore e ora.
+
+Da sapere:
+
+- I motori di sintesi vocale non comunicano quando pronunciano ciascuna parola: le parole illuminate seguono una
+  stima, che riparte da zero a ogni messaggio e può essere un po' in anticipo o in ritardo.
+- Un valore viene collegato solo quando corrisponde a un sensore senza dubbi (stesso valore, stessa unità, e il
+  testo dice quale); altrimenti resta testo normale. I limiti sono suggeriti dall'AI, non da una norma.
+- Dopo l'aggiornamento dalla 1.x i valori colorati compaiono dalla prossima analisi. Serve un coach: con le altre
+  due fonti qui sotto la card parla, ma senza valori colorati.
+
+### Tornare alla card di prima
+
+Fino alla 1.x il layout predefinito era quello completo. Aggiungi `layout: full`, o sceglilo nell'editor visuale,
+per riaverlo con le opzioni che aveva.
+
+<img src="https://raw.githubusercontent.com/artech-lab/ha-ai-coach/main/images/layouts.png" alt="Layout completo con statistiche e grafico, layout compatto" width="760">
+
+### Layout completo e compatto
+
+Entrambi mostrano punteggio, sintesi, consigli e affidabilità. Il layout completo accetta anche fino a tre
 statistiche (`stat1_entity` o `stat1_template`, `stat1_name`, `stat1_icon`, `stat1_decimals`, `stat1_suffix`,
 `stat1_warn_above`) e un grafico (`graph_entity`, `graph_name`, `graph_hours`): vedi
-[`examples/card.yaml`](examples/card.yaml). Ogni opzione è nell'editor visuale.
+[`examples/card_full.yaml`](examples/card_full.yaml). `tips_name` cambia il titolo dei consigli.
 
 I consigli scritti come `Tema: testo` ricevono un'etichetta colorata: *Attività*, *Sonno*, *Idratazione*,
 *Alimentazione*, *Recupero*, *Dati*, *Aria*, *Temperatura*, *Umidità*, *Energia*, *Risparmio*, *Luce*,
 *Sicurezza* e *Manutenzione* (e i loro nomi inglesi) hanno colori fissi, ogni altro tema riceve un colore
 proprio e stabile.
+
+### Senza l'integrazione
 
 La card funziona anche senza l'integrazione, con le due fonti di prima: helper scritti dalle tue automazioni
 (`summary_entity`, `score_entity`, `tip1_entity`... e `update_automation`), oppure l'analisi integrata nel
@@ -158,12 +210,27 @@ Questa integrazione sostituisce la card autonoma `artech-lab/ai-coach-card`, non
 3. Se vuoi riporta l'ultimo risultato con `ai_coach.set_result`, poi collega le card alla nuova entità
    (`entity:`) e disattiva la vecchia automazione e gli helper.
 
-Le configurazioni esistenti della card continuano a funzionare, compresa `custom:ai-coach-lite-card`.
+Le configurazioni esistenti della card continuano a funzionare, compresa `custom:ai-coach-lite-card`; senza
+l'opzione `layout` mostrano il layout voce.
+
+## Lingue
+
+La card segue la lingua del profilo utente di Home Assistant, con i suoi formati di numeri e ore: sono inclusi
+inglese, italiano e tedesco, le altre lingue usano l'inglese. Le risposte dell'AI e la voce seguono la lingua del
+server di Home Assistant. Per aggiungere una lingua (`xx`) traduci i valori, non le chiavi né i `{segnaposto}`:
+
+1. `ACC_I18N` in [`frontend/ai-coach-card.js`](custom_components/ai_coach/frontend/ai-coach-card.js): copia il
+   blocco `en` (la card).
+2. `custom_components/ai_coach/translations/xx.json`: copia `en.json` (configurazione e nomi delle entità).
+
+Scrivi lettere accentate e simboli così come sono: i file sono UTF-8. Poi apri una pull request: i test
+controllano che ci siano tutte le chiavi e i segnaposto.
 
 ## Privacy
 
 I valori delle entità scelte, e tutto ciò che legge il template del prompt, vengono inviati all'integrazione AI
 configurata in Home Assistant: con un fornitore cloud escono dalla tua rete, con un modello locale no. La
+voce invia il testo dei messaggi al motore di sintesi vocale, che può essere anch'esso un servizio cloud. La
 diagnostica esclude elenchi di entità, istruzioni e template del prompt.
 
 ## Risoluzione dei problemi
@@ -172,6 +239,11 @@ diagnostica esclude elenchi di entità, istruzioni e template del prompt.
   un'integrazione AI e scegli la sua entità AI Task nelle opzioni.
 - **Errore dal modello** (modello non trovato, quota, timeout): guarda l'attributo `error` del sensore
   dell'ultima analisi. I modelli locali possono impiegare un minuto alla prima richiesta.
+- **Manca il pulsante play**: non c'è un'entità `tts` che parla la lingua di Home Assistant; aggiungi
+  un'integrazione di sintesi vocale, poi ricarica la pagina.
+- **"La voce non è partita"**: il messaggio viene dal motore di sintesi vocale; tocca play per riprovare.
+- **Nessun valore colorato**: esegui una nuova analisi; i valori che potrebbero appartenere a più sensori restano
+  testo normale.
 - **La card mostra "Questo non è un sensore dell'integrazione AI Coach"**: scegli uno dei sensori del coach.
 - **Due copie della card**: rimuovi la card autonoma *AI Coach Card* da HACS o da Impostazioni > Plance > Risorse.
 
@@ -180,11 +252,13 @@ diagnostica esclude elenchi di entità, istruzioni e template del prompt.
 ```bash
 python3.13 -m venv .venv && . .venv/bin/activate && pip install -r requirements_test.txt
 scripts/check.sh     # ruff, sintassi della card, test della card (node), test dell'integrazione (pytest)
+npm install && npx playwright install chromium
+npm run test:e2e     # il layout voce in un browser vero, con dati dimostrativi
+npm run screenshots  # le immagini di questa pagina
 ```
 
 La card è un unico modulo ES senza dipendenze, `custom_components/ai_coach/frontend/ai-coach-card.js`. La
-versione sta solo in `manifest.json`. Vedi [`CLAUDE.md`](CLAUDE.md) e i comandi di Claude Code `/publish` e
-`/release`.
+versione sta solo in `manifest.json`: pubblicarne una nuova su `main` crea la release quando i controlli passano.
 
 ## Avvertenze
 

@@ -1,0 +1,11 @@
+# Card for a coach named "Comfort", voice layout (the default). Demo entity ids: replace them with your own.
+type: custom:ai-coach-card
+entity: sensor.ai_coach_comfort_score
+icon: mdi:home-thermometer
+color: light-blue
+# Optional: without it, the first text-to-speech entity that speaks the language of Home Assistant.
+tts_entity: tts.home_assistant_cloud
+# Optional: media players to choose from, besides the device in use.
+speakers:
+  - media_player.kitchen
+  - media_player.living_room

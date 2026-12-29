@@ -1,6 +1,7 @@
-# Card for a coach named "Comfort", full layout. Demo entity ids: replace them with your own.
+# Card for a coach named "Comfort" with layout "full" (the default until 1.x). Demo entity ids: replace them with your own.
 type: custom:ai-coach-card
 entity: sensor.ai_coach_comfort_score
+layout: full
 icon: mdi:home-thermometer
 color: light-blue
 tips_name: Comfort tips
