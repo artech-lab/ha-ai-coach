@@ -5,6 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { checkEncoding } from "./check-encoding.mjs";
 
 process.env.TZ = "UTC";
 
@@ -29,11 +30,14 @@ vm.runInContext(
   " accLang, accT, accBand, accColor, accSlug, accParseTip, accThemeColor, accNormalizeResult, accSourceIds," +
   " accDataText, accPrompt, accCardKey, accStoreNormalize, accStorePut, accAiEntity," +
   " accRunAnalysis, accEditorSchema, accEditorLabel," +
-  " accSparkSvg, accAgo, accFmtNum };",
+  " accSparkSvg, accAgo, accFmtNum, accLocale, accProfileNum, accProfileTime, accLayout, accvTokens, accvTiming," +
+  " accvSize, accvPoints, accvBuckets, accvBeyond, accvPeaks, accvFakePeaks, accvEngine, accvContrast, accvMix, accvTones };",
   ctx
 );
 const api = ctx.__api;
-const LANGS = ["en", "it"];
+const LANGS = ["en", "it", "de"];
+/* Values made in the sandbox, comparable with the ones of the test. */
+const plain = (v) => JSON.parse(JSON.stringify(v));
 
 /* Fake Home Assistant used by several tests (demo data only). */
 function demoHass(extra) {
@@ -66,14 +70,17 @@ test("the card registers itself in the card picker, with the former compact tag 
   assert.ok(Object.getPrototypeOf(defined["ai-coach-lite-card"]) === defined["ai-coach-card"]);
 });
 
-test("source file is plain ASCII and has no hard-coded version", () => {
-  assert.ok(/^[\x00-\x7F]*$/.test(src));
+test("source file is clean UTF-8 and has no hard-coded version", () => {
+  assert.deepEqual(checkEncoding(Buffer.from(src)), []);
+  assert.deepEqual(checkEncoding("Düse 18 °C · ok…\n"), []);
+  for (const bad of ["a\u202Eb", "a\u200Bb", "\uFEFFa", "a\u00A0b", "a\r\n", "e\u0301"]) assert.equal(checkEncoding(bad).length, 1);
+  assert.match(checkEncoding(Buffer.from([0x61, 0xc3, 0x28]))[0], /invalid UTF-8/);
   assert.ok(!/\d+\.\d+\.\d+/.test(src.replace(/https?:\/\/\S+/g, "")), "version only in manifest.json");
 });
 
 test("every language has exactly the keys of the English dictionary", () => {
   const en = Object.keys(api.ACC_I18N.en).sort();
-  assert.ok(Object.keys(api.ACC_I18N).includes("it"));
+  assert.deepEqual(Object.keys(api.ACC_I18N), LANGS);
   for (const lang of Object.keys(api.ACC_I18N)) {
     assert.deepEqual(Object.keys(api.ACC_I18N[lang]).sort(), en, "keys of '" + lang + "' differ from 'en'");
     for (const k of en) {
@@ -87,10 +94,11 @@ test("language follows Home Assistant, then the browser, then English", () => {
   assert.equal(api.accLang({ locale: { language: "it" } }), "it");
   assert.equal(api.accLang({ locale: { language: "it-IT" } }), "it");
   assert.equal(api.accLang({ language: "it_CH" }), "it");
-  assert.equal(api.accLang({ locale: { language: "de" } }), "en");
+  assert.equal(api.accLang({ locale: { language: "de-AT" } }), "de");
+  assert.equal(api.accLang({ locale: { language: "fr" } }), "en");
   assert.equal(api.accLang(null), "en");
   assert.equal(api.accT("it", "msg_error", { error: "x" }), "L'analisi non \u00e8 riuscita: x");
-  assert.equal(api.accT("de", "band_good"), "Good");
+  assert.equal(api.accT("fr", "band_good"), "Good");
 });
 
 test("score bands and colours", () => {
@@ -213,7 +221,7 @@ test("editor schema is localized, covers every option and follows the layout", (
     return out;
   };
   for (const lang of LANGS) {
-    const names = leaves(api.accEditorSchema(lang, {}));
+    const names = leaves(api.accEditorSchema(lang, { layout: "full" }));
     for (const n of names) {
       const label = api.accEditorLabel(lang, n);
       assert.ok(label && !label.startsWith("ed_"), "label of " + n + " in " + lang);
@@ -258,8 +266,139 @@ test("coach mode: entities are found on the device of the configured sensor", ()
 
 test("editor: choosing an AI Coach entity hides the settings of the other sources", () => {
   const leaves = (schema, out = []) => { for (const s of schema) { if (s.schema) leaves(s.schema, out); else out.push(s.name); } return out; };
-  const withCoach = leaves(api.accEditorSchema("en", { entity: "sensor.ai_coach_energy_score" }));
+  const withCoach = leaves(api.accEditorSchema("en", { layout: "full", entity: "sensor.ai_coach_energy_score" }));
   assert.ok(withCoach.includes("entity") && withCoach.includes("stat1_entity"));
   assert.ok(!withCoach.includes("topic") && !withCoach.includes("summary_entity"));
   assert.equal(leaves(api.accEditorSchema("en", {}))[0], "entity");
+});
+
+/* ---------------------------------------------------------------- voice layout */
+
+const element = (tag, config) => { const el = new defined[tag](); el.setConfig(config); return el; };
+
+test("voice is the default layout, full and compact stay available", () => {
+  assert.equal(api.ACC_DEFAULTS.layout, "voice");
+  assert.equal(element("ai-coach-card", {})._c.layout, "voice");
+  assert.equal(element("ai-coach-card", { layout: "nope" })._c.layout, "voice");
+  assert.equal(element("ai-coach-card", { layout: "full" })._c.layout, "full");
+  assert.equal(element("ai-coach-card", { layout: "compact" })._c.layout, "compact");
+  assert.equal(element("ai-coach-lite-card", {})._c.layout, "compact");
+  assert.equal(api.accLayout({ type: "custom:ai-coach-lite-card" }), "compact");
+});
+
+test("every 1.x configuration is accepted and keeps its options", () => {
+  const old = [
+    { entity: "sensor.ai_coach_energy_score", color: "amber", icon: "mdi:lightning-bolt" },
+    { entity: "sensor.ai_coach_energy_score", tips_name: "Tips", stat1_template: "{{ 1 }}", stat1_warn_above: 5, graph_entity: "sensor.a", graph_hours: 48 },
+    { summary_entity: "input_text.s", score_entity: "input_number.s", confidence_entity: "input_number.c", tip1_entity: "input_text.t", update_automation: "automation.a" },
+    { topic: "x", entities: ["sensor.a"], label: "l", instructions: "i", ai_task_entity: "ai_task.a", update_interval: 0, storage_key: "k" }
+  ];
+  for (const cfg of old) for (const tag of ["ai-coach-card", "ai-coach-lite-card"]) {
+    const el = element(tag, cfg);
+    for (const k of Object.keys(cfg)) assert.deepEqual(el._c[k], cfg[k]);
+    assert.ok(el.getCardSize() > 0);
+  }
+});
+
+test("editor of the voice layout: voice and speakers, no statistics, graph or tips title", () => {
+  const leaves = (schema, out = []) => { for (const s of schema) { if (s.schema) leaves(s.schema, out); else out.push(s.name); } return out; };
+  for (const lang of LANGS) {
+    const names = leaves(api.accEditorSchema(lang, {}));
+    for (const n of names) assert.ok(!api.accEditorLabel(lang, n).startsWith("ed_"), n);
+    assert.ok(names.includes("tts_entity") && names.includes("speakers") && names.includes("summary_entity"));
+    assert.ok(!names.some((n) => /^stat|^graph|^tips_name$/.test(n)));
+  }
+  const full = leaves(api.accEditorSchema("en", { layout: "full" }));
+  assert.ok(full.includes("tips_name") && !full.includes("tts_entity"));
+});
+
+test("tokens: words and linked numbers, wrong links become plain text", () => {
+  const text = "Bedroom at (18.2 °C), CO2 fine.";
+  const link = { start: 12, end: 19, entity_id: "sensor.a", value: 18.2 };
+  assert.equal(text.slice(12, 19), "18.2 °C");
+  const tk = api.accvTokens(text, [link]);
+  assert.deepEqual(plain(tk.map((k) => k.t)), ["Bedroom", "at", "(", "18.2 °C", "),", "CO2", "fine."]);
+  assert.equal(tk[3].link.entity_id, "sensor.a");
+  const words = plain(api.accvTokens(text, []).map((k) => k.t));
+  for (const bad of [{ ...link, end: 99 }, { ...link, start: 19, end: 12 }, { ...link, start: -1 }, { ...link, start: null }, { ...link, start: "12" },
+    { start: 12, end: 19 }, null]) assert.deepEqual(plain(api.accvTokens(text, [bad]).map((k) => k.t)), words);
+  assert.equal(api.accvTokens(text, [link, { ...link, start: 14 }]).filter((k) => k.link).length, 1, "overlapping links");
+  assert.equal(api.accvTokens("🌡 18 °C", [{ ...link, start: 3, end: 8 }])[1].t, "18 °C", "offsets are UTF-16");
+  assert.equal(api.accvTokens("", undefined).length, 0);
+});
+
+test("timing: contiguous fractions from 0 to 1, digits and pauses take longer", () => {
+  const tm = api.accvTiming(api.accvTokens("abcd 1234 abcd. end", []));
+  assert.equal(tm[0][0], 0);
+  assert.ok(Math.abs(tm.at(-1)[1] - 1) < 1e-9);
+  for (let i = 1; i < tm.length; i++) assert.equal(tm[i][0], tm[i - 1][1]);
+  const len = (i) => tm[i][1] - tm[i][0];
+  assert.ok(len(1) > len(0) && len(2) > len(0));
+  assert.equal(api.accvTiming([]).length, 0);
+});
+
+test("text size follows the length and the width", () => {
+  const size = (n, narrow) => api.accvSize("x".repeat(n), narrow)[0];
+  assert.deepEqual([size(140), size(141), size(200), size(201), size(250)], [25, 21, 21, 18, 18]);
+  assert.deepEqual([size(80, true), size(81, true), size(141, true)], [25, 21, 18]);
+});
+
+test("history: time weighted means, offline is empty and never zero", () => {
+  const pts = plain(api.accvPoints([{ s: "10", lu: 0 }, { s: "20", lu: 0.075 }, { s: "unavailable", lu: 0.1 }, { s: "", lu: 0.2 },
+    { state: "0", last_changed: "1970-01-01T00:00:00.300Z" }, { s: "5" }]));
+  assert.deepEqual(pts, [[0, 10], [75, 20], [100, null], [200, null], [300, 0]]);
+  assert.deepEqual(plain(api.accvBuckets(pts, 0, 400, 4)), [12.5, null, null, 0]);
+  assert.deepEqual(plain(api.accvBuckets([[150, 7]], 0, 400, 4)), [null, 7, 7, 7], "nothing before the first value");
+  assert.deepEqual(plain(api.accvBuckets([], 0, 400, 2)), [null, null]);
+  assert.ok(api.accvBeyond(18, ["min", 20]) && !api.accvBeyond(18, ["max", 20]) && !api.accvBeyond(18, null) && !api.accvBeyond(null, ["min", 20]));
+});
+
+test("wave: loudness of the slices, 0 to 1", () => {
+  const data = Float32Array.from({ length: 800 }, (_, i) => (i < 400 ? 0.1 : 0.4));
+  const p = plain(api.accvPeaks(data, 4)).map((v) => Math.round(v * 100) / 100);
+  assert.deepEqual(p, [0.25, 0.25, 1, 1]);
+  assert.deepEqual(plain(api.accvPeaks(new Float32Array(80), 2)), [0, 0]);
+  const fake = plain(api.accvFakePeaks("hello"));
+  assert.equal(fake.length, 48);
+  assert.deepEqual(fake, plain(api.accvFakePeaks("hello")));
+  assert.ok(fake.every((v) => v > 0 && v <= 1));
+});
+
+test("speech engine: first entity that speaks the language, spelled its way", () => {
+  const list = [{ engine_id: "legacy", supported_languages: ["it"] }, { engine_id: "tts.english", supported_languages: [] },
+    { engine_id: "tts.old", supported_languages: ["it"], deprecated: true }, { engine_id: "tts.cloud", supported_languages: ["it-CH", "it-IT"] }];
+  assert.deepEqual(plain(api.accvEngine(list, undefined, "it")), { id: "tts.cloud", language: "it-CH" });
+  assert.deepEqual(plain(api.accvEngine(list, "", "it_IT")), { id: "tts.cloud", language: "it-IT" });
+  assert.deepEqual(plain(api.accvEngine(list, "tts.english", "it")), { id: "tts.english", language: "it" });
+  assert.equal(api.accvEngine(list, undefined, "de"), null);
+  assert.equal(api.accvEngine(undefined, undefined, "it"), null);
+});
+
+test("numbers and times in the format of the profile", () => {
+  const h = (locale, config) => ({ locale: Object.assign({ language: "en" }, locale), config });
+  assert.equal(api.accProfileNum(h({}), 1180.5), "1,180.5");
+  assert.equal(api.accProfileNum(h({ number_format: "decimal_comma" }), 1180.5, 1), "1.180,5");
+  assert.equal(api.accProfileNum(h({ number_format: "none" }), 1180, 0), "1180");
+  assert.equal(api.accProfileNum(h({ language: "it" }), 18.2, 1), "18,2");
+  assert.equal(api.accProfileTime(h({ time_format: "24" }), 13.5 * 3600000), "13:30");
+  assert.match(api.accProfileTime(h({ time_format: "12" }), 13.5 * 3600000), /^0?1:30\sPM$/);
+  assert.equal(api.accProfileTime(h({ time_format: "24", time_zone: "server" }, { time_zone: "Asia/Tokyo" }), 0), "09:00");
+});
+
+test("colours stay readable (4.5:1) for every theme colour, light and dark", () => {
+  const rgb = (x) => [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16));
+  const colours = { red: "#f44336", pink: "#e91e63", purple: "#9c27b0", deepPurple: "#673ab7", indigo: "#3f51b5", blue: "#2196f3", lightBlue: "#03a9f4",
+    cyan: "#00bcd4", teal: "#009688", green: "#4caf50", lime: "#cddc39", yellow: "#ffeb3b", amber: "#ffc107", orange: "#ff9800", brown: "#795548", grey: "#9e9e9e", black: "#000000", white: "#ffffff" };
+  for (const dark of [true, false]) {
+    const card = rgb(dark ? "#1c1c1c" : "#ffffff"), text = rgb(dark ? "#e1e1e1" : "#212121"), second = rgb(dark ? "#9b9b9b" : "#727272");
+    for (const [name, hex] of Object.entries(colours)) {
+      const accent = rgb(hex), t = api.accvTones(accent, card, text, second, rgb("#db4437"), dark), soft = api.accvMix(accent, card, 0.18);
+      const check = (what, a, b, min) => assert.ok(api.accvContrast(a, b) >= min, name + " " + (dark ? "dark" : "light") + ": " + what + " " + api.accvContrast(a, b).toFixed(2));
+      check("pill", t.act, soft, 4.5); check("pressed pill", card, t.act, 4.5); check("play", t.on, accent, 4.5);
+      check("time", t.second, soft, 4.5); check("error", t.error, soft, 4.5);
+    }
+  }
+  const mark = (hex) => api.accvTones(rgb(hex), [255, 255, 255], [33, 33, 33], [114, 114, 114], [219, 68, 55], false).mark;
+  assert.ok(mark(colours.red) && mark(colours.yellow) && mark(colours.orange));
+  assert.ok(!mark(colours.lightBlue) && !mark(colours.purple) && !mark(colours.grey));
 });

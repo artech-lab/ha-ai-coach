@@ -3,10 +3,12 @@
  * https://github.com/artech-lab/ha-ai-coach
  *
  * Dashboard card bundled with the AI Coach integration, which serves and
- * loads it automatically (no dashboard resource needed). It shows a 0-100
- * score, a short summary, up to five actionable tips with colour-coded themes
- * and a confidence bar; the full layout adds up to three live statistics and
- * a sparkline, the compact layout keeps only the essentials.
+ * loads it automatically (no dashboard resource needed). In the voice layout,
+ * the default, the summary and the tips are messages the coach reads aloud:
+ * the words light up while it speaks, and the wave becomes the 24 hour chart of
+ * a sensor when its value is said. The full layout shows score, summary, tips
+ * with colour-coded themes, confidence, up to three live statistics and a
+ * sparkline; the compact layout keeps only the essentials.
  *
  * Three sources, chosen by the configuration:
  * - coach: "entity" is a sensor of an AI Coach entry. The integration runs the
@@ -29,7 +31,8 @@
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * The source is plain ASCII: non-ASCII characters are written as \u escapes.
+ * The source is UTF-8: write letters and symbols as they are, and only invisible
+ * characters as \u escapes (tests/js/check-encoding.mjs).
  */
 
 /* The integration appends its manifest version to the URL of this module. */
@@ -47,12 +50,13 @@ const ACC_STORE_KEY = "ai_coach_card";
 const ACC_STORE_MAX = 50;
 const ACC_HOUR = 3600000;
 const ACC_RETRY_MS = 15 * 60000;
+const ACC_LAYOUTS = ["voice", "full", "compact"];
 const ACC_MAX_TIPS = 5;
 const ACC_MAX_SOURCES = 60;
-const ACC_DOT = "\u00b7";
+const ACC_DOT = "·";
 
 const ACC_DEFAULTS = {
-  layout: "full",
+  layout: "voice",
   icon: "mdi:robot",
   color: "red",
   update_interval: 6,
@@ -66,13 +70,13 @@ const ACC_DEFAULTS = {
 const ACC_I18N = {
   en: {
     picker_name: "AI Coach Card",
-    picker_desc: "AI coach for any group of entities: score, summary, actionable tips and confidence, from the AI Coach integration or the card itself. Full or compact layout.",
+    picker_desc: "AI coach for any group of entities: score, summary, actionable tips and confidence, from the AI Coach integration or the card itself. It can read them aloud.",
     default_name: "AI Coach",
     default_tips: "Tips",
     stub_topic: "indoor comfort and air quality at home",
     sub_ai: "AI analysis",
     sub_updated: "updated {ago}",
-    sub_running: "analysing\u2026",
+    sub_running: "analysing…",
     sub_failed: "analysis failed",
     refresh: "Refresh analysis",
     band_excellent: "Excellent",
@@ -136,29 +140,56 @@ const ACC_I18N = {
     ed_entity: "AI Coach",
     edh_entity: "Any sensor of an AI Coach entry: the analysis then runs in Home Assistant and the AI analysis and linked helpers settings are not needed.",
     msg_no_coach: "This is not a sensor of the AI Coach integration. Choose one in the card editor.",
+    v_msg: "Message from the coach",
+    v_left: "{t} left",
+    v_about: "about {t}",
+    v_prep: "Preparing the voice…",
+    v_loading: "Loading the history…",
+    v_nohist: "No history in the last 24 hours",
+    v_24h: "Last 24 hours",
+    v_min: "minimum {v}",
+    v_max: "limit {v}",
+    v_now: "now",
+    v_err: "The voice did not start: {error}",
+    v_play: "Listen to the coach",
+    v_stop: "Stop",
+    v_spk: "Change speaker, now {name}",
+    v_here: "Here",
+    v_tip: "Tip {i} of {n}",
+    v_sumn: "Summary, then {n} tips",
+    v_sum1: "Summary, then 1 tip",
+    v_sum0: "Summary",
+    v_prev: "Previous message",
+    v_next: "Next message",
+    v_bars: "{name}, last 24 hours: from {min} to {max}",
+    ed_layout_voice: "Voice: messages read aloud",
+    ed_tts_entity: "Voice (text-to-speech)",
+    ed_speakers: "Speakers",
+    edh_tts_entity: "Empty: the first one that speaks the language of Home Assistant.",
+    edh_speakers: "Media players to choose from, besides the device you are using. Empty: the voice comes only from this device.",
   },
   it: {
     picker_name: "AI Coach Card",
-    picker_desc: "Coach AI per qualunque gruppo di entit\u00e0: punteggio, sintesi, consigli attuabili e affidabilit\u00e0, dall\u2019integrazione AI Coach o dalla card stessa. Layout completo o compatto.",
+    picker_desc: "Coach AI per qualunque gruppo di entità: punteggio, sintesi, consigli attuabili e affidabilità, dall’integrazione AI Coach o dalla card stessa. Può leggerli ad alta voce.",
     default_name: "Coach AI",
     default_tips: "Consigli",
-    stub_topic: "comfort e qualit\u00e0 dell'aria in casa",
+    stub_topic: "comfort e qualità dell'aria in casa",
     sub_ai: "Analisi AI",
     sub_updated: "aggiornata {ago}",
-    sub_running: "analisi in corso\u2026",
+    sub_running: "analisi in corso…",
     sub_failed: "analisi non riuscita",
     refresh: "Aggiorna analisi",
     band_excellent: "Ottimo",
     band_good: "Buono",
     band_fair: "Attenzione",
     band_poor: "Critico",
-    confidence: "Affidabilit\u00e0",
-    msg_no_ai: "Nessuna entit\u00e0 AI Task trovata. Configura un'integrazione AI che supporta le attivit\u00e0 AI (per esempio OpenAI, Google Gemini, Anthropic o Ollama), poi ricarica la pagina.",
-    msg_no_data: "Scegli le entit\u00e0 da analizzare nell'editor della card.",
+    confidence: "Affidabilità",
+    msg_no_ai: "Nessuna entità AI Task trovata. Configura un'integrazione AI che supporta le attività AI (per esempio OpenAI, Google Gemini, Anthropic o Ollama), poi ricarica la pagina.",
+    msg_no_data: "Scegli le entità da analizzare nell'editor della card.",
     msg_first: "Premi aggiorna per avviare la prima analisi.",
-    msg_running: "L'AI sta analizzando i dati. Pu\u00f2 richiedere fino a un minuto.",
+    msg_running: "L'AI sta analizzando i dati. Può richiedere fino a un minuto.",
     msg_waiting: "In attesa della prima analisi.",
-    msg_error: "L'analisi non \u00e8 riuscita: {error}",
+    msg_error: "L'analisi non è riuscita: {error}",
     ai_language: "Italian",
     ai_example: "Energia",
     ed_name: "Nome",
@@ -170,15 +201,15 @@ const ACC_I18N = {
     ed_tips_name: "Titolo dei consigli",
     ed_g_ai: "Analisi AI",
     ed_topic: "Argomento",
-    ed_entities: "Entit\u00e0 da analizzare",
-    ed_label: "Oppure tutte le entit\u00e0 con questa etichetta",
+    ed_entities: "Entità da analizzare",
+    ed_label: "Oppure tutte le entità con questa etichetta",
     ed_instructions: "Istruzioni aggiuntive per l'AI",
-    ed_ai_task_entity: "Entit\u00e0 AI Task",
+    ed_ai_task_entity: "Entità AI Task",
     ed_update_interval: "Aggiorna ogni",
     ed_g_linked: "Helper collegati",
     ed_summary_entity: "Sintesi (input_text)",
     ed_score_entity: "Punteggio (input_number)",
-    ed_confidence_entity: "Affidabilit\u00e0 (input_number)",
+    ed_confidence_entity: "Affidabilità (input_number)",
     ed_tip1_entity: "Consiglio 1 (input_text)",
     ed_tip2_entity: "Consiglio 2 (input_text)",
     ed_tip3_entity: "Consiglio 3 (input_text)",
@@ -191,7 +222,7 @@ const ACC_I18N = {
     ed_g_stat3: "Statistica 3",
     ed_stat_icon: "Icona",
     ed_stat_name: "Nome",
-    ed_stat_entity: "Entit\u00e0",
+    ed_stat_entity: "Entità",
     ed_stat_template: "Oppure un template",
     ed_stat_decimals: "Decimali",
     ed_stat_suffix: "Suffisso",
@@ -201,14 +232,141 @@ const ACC_I18N = {
     ed_graph_name: "Etichetta",
     ed_graph_hours: "Periodo",
     edh_topic: "Cosa deve valutare l'AI, in poche parole, per esempio \"consumi energetici della casa\".",
-    edh_label: "Le entit\u00e0 e i dispositivi con questa etichetta vengono aggiunti all'elenco.",
-    edh_ai_task_entity: "Vuoto: la prima entit\u00e0 AI Task trovata.",
+    edh_label: "Le entità e i dispositivi con questa etichetta vengono aggiunti all'elenco.",
+    edh_ai_task_entity: "Vuoto: la prima entità AI Task trovata.",
     edh_update_interval: "0 = solo quando premi aggiorna.",
     edh_stat_template: "Template Jinja, per esempio {{ states('sensor.a') | float + states('sensor.b') | float }}.",
     edh_summary_entity: "Se impostati, la card mostra questi helper al posto della propria analisi.",
     ed_entity: "AI Coach",
-    edh_entity: "Un sensore qualsiasi di una voce AI Coach: l\u2019analisi viene eseguita da Home Assistant e le impostazioni di analisi AI e helper collegati non servono.",
-    msg_no_coach: "Questo non \u00e8 un sensore dell\u2019integrazione AI Coach. Scegline uno nell\u2019editor della card.",
+    edh_entity: "Un sensore qualsiasi di una voce AI Coach: l’analisi viene eseguita da Home Assistant e le impostazioni di analisi AI e helper collegati non servono.",
+    msg_no_coach: "Questo non è un sensore dell’integrazione AI Coach. Scegline uno nell’editor della card.",
+    v_msg: "Messaggio del coach",
+    v_left: "mancano {t}",
+    v_about: "circa {t}",
+    v_prep: "Preparo la voce…",
+    v_loading: "Carico lo storico…",
+    v_nohist: "Nessuno storico nelle ultime 24 ore",
+    v_24h: "Ultime 24 ore",
+    v_min: "minimo {v}",
+    v_max: "limite {v}",
+    v_now: "adesso",
+    v_err: "La voce non è partita: {error}",
+    v_play: "Ascolta il coach",
+    v_stop: "Ferma",
+    v_spk: "Cambia altoparlante, ora {name}",
+    v_here: "Qui",
+    v_tip: "Consiglio {i} di {n}",
+    v_sumn: "Sintesi, poi {n} consigli",
+    v_sum1: "Sintesi, poi 1 consiglio",
+    v_sum0: "Sintesi",
+    v_prev: "Messaggio precedente",
+    v_next: "Messaggio successivo",
+    v_bars: "{name}, ultime 24 ore: da {min} a {max}",
+    ed_layout_voice: "Voce: messaggi letti ad alta voce",
+    ed_tts_entity: "Voce (sintesi vocale)",
+    ed_speakers: "Altoparlanti",
+    edh_tts_entity: "Vuoto: la prima che parla la lingua di Home Assistant.",
+    edh_speakers: "Lettori multimediali tra cui scegliere, oltre al dispositivo che stai usando. Vuoto: la voce esce solo da questo dispositivo.",
+  },
+  de: {
+    picker_name: "AI Coach Card",
+    picker_desc: "KI-Coach für beliebige Gruppen von Entitäten: Punktzahl, Zusammenfassung, umsetzbare Tipps und Zuverlässigkeit, aus der Integration AI Coach oder aus der Karte selbst. Sie kann sie vorlesen.",
+    default_name: "KI-Coach",
+    default_tips: "Tipps",
+    stub_topic: "Raumkomfort und Luftqualität zu Hause",
+    sub_ai: "KI-Analyse",
+    sub_updated: "aktualisiert {ago}",
+    sub_running: "Analyse läuft…",
+    sub_failed: "Analyse fehlgeschlagen",
+    refresh: "Analyse aktualisieren",
+    band_excellent: "Ausgezeichnet",
+    band_good: "Gut",
+    band_fair: "Achtung",
+    band_poor: "Kritisch",
+    confidence: "Zuverlässigkeit",
+    msg_no_ai: "Keine AI-Task-Entität gefunden. Richte eine KI-Integration ein, die KI-Aufgaben unterstützt (zum Beispiel OpenAI, Google Gemini, Anthropic oder Ollama), und lade die Seite neu.",
+    msg_no_data: "Wähle im Karteneditor die zu analysierenden Entitäten aus.",
+    msg_first: "Drücke auf Aktualisieren, um die erste Analyse zu starten.",
+    msg_running: "Die KI analysiert die Daten. Das kann bis zu einer Minute dauern.",
+    msg_waiting: "Warten auf die erste Analyse.",
+    msg_error: "Die Analyse ist fehlgeschlagen: {error}",
+    ai_language: "German",
+    ai_example: "Energie",
+    ed_name: "Name",
+    ed_icon: "Symbol",
+    ed_color: "Farbe",
+    ed_layout: "Layout",
+    ed_layout_full: "Vollständig: Statistiken und Diagramm",
+    ed_layout_compact: "Kompakt: Punktzahl, Zusammenfassung und Tipps",
+    ed_tips_name: "Titel der Tipps",
+    ed_g_ai: "KI-Analyse",
+    ed_topic: "Thema",
+    ed_entities: "Zu analysierende Entitäten",
+    ed_label: "Oder alle Entitäten mit diesem Label",
+    ed_instructions: "Zusätzliche Anweisungen für die KI",
+    ed_ai_task_entity: "AI-Task-Entität",
+    ed_update_interval: "Aktualisieren alle",
+    ed_g_linked: "Verknüpfte Helfer",
+    ed_summary_entity: "Zusammenfassung (input_text)",
+    ed_score_entity: "Punktzahl (input_number)",
+    ed_confidence_entity: "Zuverlässigkeit (input_number)",
+    ed_tip1_entity: "Tipp 1 (input_text)",
+    ed_tip2_entity: "Tipp 2 (input_text)",
+    ed_tip3_entity: "Tipp 3 (input_text)",
+    ed_tip4_entity: "Tipp 4 (input_text)",
+    ed_tip5_entity: "Tipp 5 (input_text)",
+    ed_update_automation: "Automation der Analyse",
+    ed_g_stats: "Statistiken",
+    ed_g_stat1: "Statistik 1",
+    ed_g_stat2: "Statistik 2",
+    ed_g_stat3: "Statistik 3",
+    ed_stat_icon: "Symbol",
+    ed_stat_name: "Name",
+    ed_stat_entity: "Entität",
+    ed_stat_template: "Oder ein Template",
+    ed_stat_decimals: "Nachkommastellen",
+    ed_stat_suffix: "Suffix",
+    ed_stat_warn_above: "Hervorheben über",
+    ed_g_graph: "Diagramm",
+    ed_graph_entity: "Sensor",
+    ed_graph_name: "Beschriftung",
+    ed_graph_hours: "Zeitraum",
+    edh_topic: "Was die KI bewerten soll, in wenigen Worten, zum Beispiel \"Energieverbrauch des Hauses\".",
+    edh_label: "Entitäten und Geräte mit diesem Label werden zur Liste hinzugefügt.",
+    edh_ai_task_entity: "Leer: die erste gefundene AI-Task-Entität.",
+    edh_update_interval: "0 = nur wenn du auf Aktualisieren drückst.",
+    edh_stat_template: "Jinja-Template, zum Beispiel {{ states('sensor.a') | float + states('sensor.b') | float }}.",
+    edh_summary_entity: "Wenn gesetzt, zeigt die Karte diese Helfer statt der eigenen Analyse.",
+    ed_entity: "AI Coach",
+    edh_entity: "Ein beliebiger Sensor eines AI-Coach-Eintrags: Die Analyse läuft dann in Home Assistant, und die Einstellungen für KI-Analyse und verknüpfte Helfer werden nicht benötigt.",
+    msg_no_coach: "Dies ist kein Sensor der Integration AI Coach. Wähle im Karteneditor einen aus.",
+    v_msg: "Nachricht vom Coach",
+    v_left: "noch {t}",
+    v_about: "etwa {t}",
+    v_prep: "Stimme wird vorbereitet…",
+    v_loading: "Verlauf wird geladen…",
+    v_nohist: "Kein Verlauf in den letzten 24 Stunden",
+    v_24h: "Letzte 24 Stunden",
+    v_min: "Minimum {v}",
+    v_max: "Grenzwert {v}",
+    v_now: "jetzt",
+    v_err: "Die Stimme ist nicht gestartet: {error}",
+    v_play: "Dem Coach zuhören",
+    v_stop: "Stopp",
+    v_spk: "Lautsprecher wechseln, jetzt {name}",
+    v_here: "Hier",
+    v_tip: "Tipp {i} von {n}",
+    v_sumn: "Zusammenfassung, dann {n} Tipps",
+    v_sum1: "Zusammenfassung, dann 1 Tipp",
+    v_sum0: "Zusammenfassung",
+    v_prev: "Vorherige Nachricht",
+    v_next: "Nächste Nachricht",
+    v_bars: "{name}, letzte 24 Stunden: von {min} bis {max}",
+    ed_layout_voice: "Stimme: vorgelesene Nachrichten",
+    ed_tts_entity: "Stimme (Sprachausgabe)",
+    ed_speakers: "Lautsprecher",
+    edh_tts_entity: "Leer: die erste, die die Sprache von Home Assistant spricht.",
+    edh_speakers: "Mediaplayer zur Auswahl, zusätzlich zum Gerät, das du gerade verwendest. Leer: Die Stimme kommt nur aus diesem Gerät.",
   }
 };
 
@@ -222,6 +380,26 @@ function accLang(hass) {
   if (ACC_I18N[l]) return l;
   const base = l.split("-")[0];
   return ACC_I18N[base] ? base : "en";
+}
+/* BCP 47 locale of the user profile, for numbers, dates and times. */
+function accLocale(hass) {
+  const raw = (hass && hass.locale && hass.locale.language) || (hass && hass.language) ||
+    (typeof navigator !== "undefined" && navigator.language) || "en";
+  return String(raw).replace("_", "-");
+}
+/* Numbers and times as chosen in the profile (number format, 12 or 24 hours, time zone). */
+function accProfileNum(hass, v, decimals) {
+  const f = (hass && hass.locale && hass.locale.number_format) || "language";
+  const as = { comma_decimal: "en-US", decimal_comma: "de", space_comma: "fr", quote_decimal: "de-CH", system: undefined };
+  const opt = decimals === undefined ? { maximumFractionDigits: 2 } : { minimumFractionDigits: decimals, maximumFractionDigits: decimals };
+  if (f === "none") opt.useGrouping = false;
+  try { return new Intl.NumberFormat(f in as ? as[f] : accLocale(hass), opt).format(v); } catch (e) { return String(v); }
+}
+function accProfileTime(hass, ms) {
+  const l = (hass && hass.locale) || {}, opt = { hour: "2-digit", minute: "2-digit" };
+  if (l.time_format === "12" || l.time_format === "24") opt.hourCycle = l.time_format === "12" ? "h12" : "h23";
+  if (l.time_zone === "server" && hass.config && hass.config.time_zone) opt.timeZone = hass.config.time_zone;
+  try { return new Intl.DateTimeFormat(l.time_format === "system" ? undefined : accLocale(hass), opt).format(ms); } catch (e) { return new Date(ms).toTimeString().slice(0, 5); }
 }
 function accHasKey(lang, key) {
   return (ACC_I18N[lang] && ACC_I18N[lang][key] !== undefined) || ACC_I18N.en[key] !== undefined;
@@ -356,7 +534,7 @@ const ACC_PALETTE = ["var(--blue-color, #2196f3)", "var(--orange-color, #ff9800)
 
 /* Splits "Label: text" into a chip and a body. */
 function accParseTip(text) {
-  const t = String(text || "").trim().replace(/^(?:[-*\u2022]|\d+[.)])\s+/, "");
+  const t = String(text || "").trim().replace(/^(?:[-*•]|\d+[.)])\s+/, "");
   const m = t.match(/^([^\s:]{2,20})\s*:\s*([^]+)$/);
   if (m && !/^\d+$/.test(m[1]) && !/^https?$/i.test(m[1])) return { chip: m[1], body: m[2].trim() };
   return { chip: null, body: t };
@@ -592,6 +770,539 @@ function accSparkSvg(pts, start, end, color) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Voice layout: the message that speaks                               */
+/* ------------------------------------------------------------------ */
+
+const ACCV_BARS = 48;
+const ACCV_DAY = 24 * ACC_HOUR;
+const ACCV_HIST_MS = 15 * 60000;
+const ACCV_CLIPS_MAX = 12;
+const ACCV_IC = {
+  play: "M8,5.14V19.14L19,12.14L8,5.14Z", stop: "M14,19H18V5H14M6,19H10V5H6V19Z",
+  prev: "M15.41,16.58L10.83,12L15.41,7.41L14,6L8,12L14,18L15.41,16.58Z", next: "M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z"
+};
+const ACCV_SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
+
+/* Pieces of a message: words, and the numbers linked to an entity (offsets from the integration). */
+function accvTokens(text, links) {
+  const out = [];
+  const words = function (from, to) {
+    const re = /\S+/g; const part = text.slice(from, to); let m;
+    while ((m = re.exec(part))) out.push({ s: from + m.index, e: from + m.index + m[0].length, t: m[0], link: null });
+  };
+  const valid = (Array.isArray(links) ? links : []).filter(function (l) {
+    return l && Number.isInteger(l.start) && Number.isInteger(l.end) && typeof l.entity_id === "string";
+  });
+  let at = 0;
+  for (const l of valid.sort(function (a, b) { return a.start - b.start; })) {
+    if (!(l.start >= at && l.end > l.start && l.end <= text.length)) continue;
+    words(at, l.start);
+    out.push({ s: l.start, e: l.end, t: text.slice(l.start, l.end), link: l });
+    at = l.end;
+  }
+  words(at, text.length);
+  return out;
+}
+/* When each piece is spoken, as fractions 0-1. Speech engines do not tell it: this estimate gives
+   digits the time their name takes and adds the pauses of the punctuation. */
+function accvTiming(tokens) {
+  let sum = 0;
+  const w = tokens.map(function (k) {
+    const digits = (k.t.match(/\d/g) || []).length;
+    let v = k.t.length - digits + 1 + digits * 4.5;
+    if (/[.!?]$/.test(k.t)) v += 7; else if (/[,;:]$/.test(k.t)) v += 3.5;
+    sum += v;
+    return v;
+  });
+  let at = 0;
+  return w.map(function (v) { const r = [at / sum, (at + v) / sum]; at += v; return r; });
+}
+/* Seconds, only until the real audio is loaded. */
+function accvGuess(text) { return Math.max(2, String(text).length / 14); }
+/* Text size by length: a 250 character tip must fit too. */
+function accvSize(text, narrow) {
+  const n = String(text).length + (narrow ? 60 : 0);
+  return n <= 140 ? [25, 39] : n <= 200 ? [21, 34] : [18, 29];
+}
+/* Rows of history/history_during_period -> [ms, value]; offline or not numeric = null. */
+function accvPoints(rows) {
+  const out = [];
+  for (const r of rows || []) {
+    const raw = r.s !== undefined ? r.s : r.state;
+    const at = r.lu !== undefined ? r.lu * 1000 : Date.parse(r.last_updated || r.last_changed);
+    if (!isFinite(at)) continue;
+    const v = raw === null || raw === undefined || String(raw).trim() === "" ? NaN : Number(raw);
+    out.push([at, isFinite(v) ? v : null]);
+  }
+  return out;
+}
+/* 48 half hours: time weighted mean of a history; null where nothing is known. */
+function accvBuckets(pts, start, end, n) {
+  const step = (end - start) / n, out = [];
+  for (let i = 0; i < n; i++) {
+    const a = start + i * step, b = a + step;
+    let area = 0, time = 0;
+    for (let j = 0; j < pts.length; j++) {
+      const from = Math.max(a, pts[j][0]), to = Math.min(b, j + 1 < pts.length ? pts[j + 1][0] : end);
+      if (to > from && pts[j][1] !== null) { area += pts[j][1] * (to - from); time += to - from; }
+    }
+    out.push(time > 0 ? area / time : null);
+  }
+  return out;
+}
+function accvBeyond(v, limit) { return !!limit && v !== null && (limit[0] === "min" ? v < limit[1] : v > limit[1]); }
+/* Loudness of the decoded audio in n slices, 0-1. */
+function accvPeaks(data, n) {
+  const size = Math.max(1, Math.floor(data.length / n)), out = [];
+  let top = 0;
+  for (let i = 0; i < n; i++) {
+    let sum = 0, c = 0;
+    for (let j = i * size; j < Math.min(data.length, (i + 1) * size); j += 8) { sum += data[j] * data[j]; c++; }
+    const v = c ? Math.sqrt(sum / c) : 0;
+    out.push(v); if (v > top) top = v;
+  }
+  return out.map(function (v) { return top ? v / top : 0; });
+}
+/* Wave shown before the first listen: always the same for the same text. */
+function accvFakePeaks(text) {
+  let h = 2166136261; const out = [];
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+  for (let i = 0; i < ACCV_BARS; i++) {
+    h = Math.imul(h ^ (h >>> 15), 2246822519) + 0x6D2B79F5 | 0;
+    out.push(0.12 + 0.88 * ((h >>> 8 & 1023) / 1023) * Math.abs(Math.sin(i * 0.5 + 1)));
+  }
+  return out;
+}
+
+/* The speech engine from tts/engine/list and the language as that engine spells it: Home Assistant
+   refuses "it" when the engine only declares "it-IT". Without a choice, the first tts entity that
+   speaks the language (tts.speak accepts only entities). */
+function accvEngine(providers, wanted, language) {
+  const norm = function (l) { return String(l).toLowerCase().replace("_", "-"); };
+  const spell = function (p) {
+    const all = (p && p.supported_languages) || [];
+    return all.find(function (l) { return norm(l) === norm(language); }) ||
+      all.find(function (l) { return norm(l).split("-")[0] === norm(language).split("-")[0]; }) || null;
+  };
+  const list = Array.isArray(providers) ? providers : [];
+  if (wanted) return { id: wanted, language: spell(list.find(function (p) { return p.engine_id === wanted; })) || language };
+  const p = list.find(function (x) { return String(x.engine_id).indexOf("tts.") === 0 && !x.deprecated && spell(x); });
+  return p ? { id: p.engine_id, language: spell(p) } : null;
+}
+
+/* Audio clips of the page, the most recently used last. */
+const accvClips = new Map();
+const accvLive = new Set();
+function accvKey(engine, language, text) { return [engine, language, text].join("|"); }
+function accvForget(key) {
+  const c = accvClips.get(key);
+  if (!c) return;
+  accvClips.delete(key);
+  c.then(function (clip) { URL.revokeObjectURL(clip.url); }).catch(function () {});
+}
+function accvTrim() {
+  const busy = [];
+  accvLive.forEach(function (v) { if (v.on || v.busy) busy.push(v.key(v.sc), v.key(v.sc + 1)); });
+  for (const key of Array.from(accvClips.keys())) {
+    if (accvClips.size <= ACCV_CLIPS_MAX) return;
+    if (busy.indexOf(key) < 0) accvForget(key);
+  }
+}
+/* Audio of one message: whole file, so that length and wave are the real ones. */
+function accvLoad(hass, engine, language, text) {
+  const key = accvKey(engine, language, text);
+  let clip = accvClips.get(key);
+  if (clip) accvClips.delete(key);
+  else {
+    clip = accvFetch(hass, engine, language, text);
+    clip.catch(function () { if (accvClips.get(key) === clip) accvClips.delete(key); });
+  }
+  accvClips.set(key, clip);
+  accvTrim();
+  return clip;
+}
+async function accvFetch(hass, engine, language, text) {
+  const r = await hass.callApi("POST", "tts_get_url", { engine_id: engine, message: text, language: language, cache: true });
+  /* path, not url: behind a proxy the absolute one can be unreachable */
+  const res = await fetch(hass.hassUrl ? hass.hassUrl(r.path) : r.path);
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  const buf = await res.arrayBuffer();
+  if (!buf.byteLength) throw new Error("empty audio");
+  const type = res.headers.get("content-type") || "audio/mpeg";
+  let duration = accvGuess(text), peaks = accvFakePeaks(text);
+  try {
+    const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const audio = await new Ctx(1, 1, 22050).decodeAudioData(buf.slice(0));
+    duration = audio.duration; peaks = accvPeaks(audio.getChannelData(0), ACCV_BARS);
+  } catch (e) { /* the player may still know the format: keep the estimate */ }
+  return { url: URL.createObjectURL(new Blob([buf], { type: type })), duration: duration, peaks: peaks };
+}
+
+/* Colours: [r, g, b] 0-255, contrast as in WCAG 2. */
+function accvLum(c) {
+  const f = c.map(function (x) { const v = x / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+  return 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2];
+}
+function accvContrast(a, b) {
+  const x = accvLum(a), y = accvLum(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+function accvMix(a, b, part) { return a.map(function (v, i) { return v * part + b[i] * (1 - part); }); }
+/* The colour nearest to "color", from "part" of it down, readable (4.5:1) on every background. */
+function accvInk(color, towards, grounds, part) {
+  for (let p = part; p > 0; p -= 0.04) {
+    const c = accvMix(color, towards, p);
+    if (grounds.every(function (g) { return accvContrast(c, g) >= 4.6; })) return c;
+  }
+  return towards;
+}
+function accvHue(c) {
+  const hi = Math.max.apply(null, c), d = hi - Math.min.apply(null, c);
+  if (d < 40) return null;
+  const h = hi === c[0] ? (c[1] - c[2]) / d : hi === c[1] ? 2 + (c[2] - c[0]) / d : 4 + (c[0] - c[1]) / d;
+  return (h * 60 + 360) % 360;
+}
+/* Readable variants of the colour of the card. "mark": the orange of the limits looks like it. */
+function accvTones(accent, card, text, second, error, dark) {
+  const far = dark ? [255, 255, 255] : [0, 0, 0], night = [0, 32, 46];
+  const soft = accvMix(accent, card, 0.18), chart = accvMix(text, card, 0.06), hue = accvHue(accent);
+  return {
+    act: accvInk(accvMix(accent, dark ? text : far, dark ? 0.78 : 0.62), far, [card, soft], 1),
+    on: accvContrast(night, accent) >= 4.5 ? night : accvContrast([0, 0, 0], accent) > accvContrast([255, 255, 255], accent) ? [0, 0, 0] : [255, 255, 255],
+    second: accvInk(second, text, [card, soft, chart], 1),
+    error: accvInk(error, far, [card, soft, chart], 1),
+    mark: hue !== null && Math.min(Math.abs(hue - 33), 360 - Math.abs(hue - 33)) < 45
+  };
+}
+
+class AccvVoice {
+  /* o: root (the ha-card), hass(), t(key, vars), num(value, decimals), time(ms), name(entity), unit(entity),
+     data: { messages, links, summary: false when the messages are only tips }, engine (null: none, undefined: not
+     known yet), language, speakers: [{ id: null = here, name }], out: index of the speaker, onOut(index),
+     history(ids) -> { at: when it was asked, data: { id: [[ms, value]] } } */
+  constructor(o) {
+    this.o = o; this.sc = 0; this.q = 0; this.sel = null; this.hv = null; this.on = false; this.busy = false; this.err = null;
+    this.out = o.speakers[o.out] ? o.out : 0; this.run = 0; this.hist = {}; this.audio = null; this.info = {}; this.sent = false; this.dead = false;
+    const self = this;
+    this.onShow = function () { if (!document.hidden && self.on) self.frame(); };
+    document.addEventListener("visibilitychange", this.onShow);
+    accvLive.add(this);
+    this.build();
+  }
+  $(s) { return this.o.root.querySelector(s); }
+  key(i) { return accvKey(this.o.engine, this.o.language, this.o.data.messages[i]); }
+  icon(p, n) { return '<svg width="' + n + '" height="' + n + '" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="' + p + '"/></svg>'; }
+  build() {
+    const o = this.o, D = o.data, self = this, el = o.root.querySelector(".voice");
+    el.innerHTML = '<div class="vtext"></div><div class="vbox"><div class="vtop"><div class="vlab" aria-live="polite"><div class="v1"></div><div class="v2"></div></div>' +
+      '<button class="vspk" type="button"><ha-icon icon="mdi:speaker"></ha-icon><span></span></button></div><div class="vrow">' +
+      '<button class="vplay" type="button"></button><div class="vbars" role="img"></div></div></div><div class="vtrk"></div>' +
+      '<div class="vnav"><button class="vprev" type="button">' + this.icon(ACCV_IC.prev, 28) + '</button><span></span><button class="vnext" type="button">' + this.icon(ACCV_IC.next, 28) + "</button></div>";
+    this.tok = D.messages.map(function (m, i) { return accvTokens(m, D.links[i]); });
+    this.tim = this.tok.map(accvTiming);
+    const box = this.$(".vtext");
+    this.nodes = this.tok.map(function (tk, i) {
+      const p = document.createElement("div");
+      p.className = "vmsg";
+      const list = tk.map(function (k, j) {
+        const n = document.createElement(k.link ? "button" : "span");
+        n.textContent = k.t;
+        if (k.link) {
+          const lim = k.link.limit;
+          n.type = "button"; n.className = "vnum" + (accvBeyond(k.link.value, lim) ? " warn " + lim[0] : "");
+          if (lim) n.setAttribute("aria-label", k.t + ", " + self.limit(lim));
+          n.addEventListener("click", function () {
+            const was = self.sel === j && !self.on && !!o.engine;
+            self.stop(); self.sel = was ? null : j; self.hv = null; self.err = null; self.need(); self.draw();
+          });
+        }
+        if (j && tk[j - 1].e < k.s) p.appendChild(document.createTextNode(" "));
+        p.appendChild(n);
+        return n;
+      });
+      box.appendChild(p);
+      return { p: p, list: list };
+    });
+    this.fit();
+    if (typeof ResizeObserver === "function") { this.ro = new ResizeObserver(function () { self.fit(); }); this.ro.observe(o.root); }
+    const bars = this.$(".vbars");
+    this.bars = [];
+    for (let i = 0; i < ACCV_BARS; i++) { const b = document.createElement("span"); b.style.left = (i * 100 / ACCV_BARS).toFixed(2) + "%"; b.style.transitionDelay = i * 6 + "ms"; bars.appendChild(b); this.bars.push(b); }
+    this.line = document.createElement("i"); bars.appendChild(this.line);
+    const at = function (e) { const r = bars.getBoundingClientRect(); return Math.max(0, Math.min(ACCV_BARS - 1, Math.floor((e.clientX - r.left) / r.width * ACCV_BARS))); };
+    const hover = function (e) { if (self.sel === null || self.on) return; const i = at(e); if (i !== self.hv) { self.hv = i; self.draw(); } };
+    bars.addEventListener("pointermove", hover); bars.addEventListener("pointerdown", hover);
+    bars.addEventListener("pointerleave", function () { if (self.hv !== null) { self.hv = null; self.draw(); } });
+    bars.addEventListener("click", function (e) { if (o.engine && (self.sel === null || self.on) && o.speakers[self.out].id === null) self.play(self.sc, at(e) / ACCV_BARS); });
+    this.$(".vplay").addEventListener("click", function () { if (self.on || self.busy) { self.stop(); self.draw(); } else self.play(self.q >= 1 ? 0 : self.sc, self.q >= 1 ? 0 : self.q); });
+    this.$(".vspk").addEventListener("click", function () { self.stop(); self.q = 0; self.err = null; self.out = (self.out + 1) % o.speakers.length; if (o.onOut) o.onOut(self.out); self.draw(); });
+    this.$(".vprev").addEventListener("click", function () { self.go(self.sc - 1); });
+    this.$(".vnext").addEventListener("click", function () { self.go(self.sc + 1); });
+    const trk = this.$(".vtrk");
+    D.messages.forEach(function () { const a = document.createElement("span"); a.appendChild(document.createElement("b")); trk.appendChild(a); });
+    /* Without a voice the box is only the chart: gone when no message has a number, else its place is kept. */
+    this.$(".vbox").hidden = o.engine === null && !this.tok.some(function (tk) { return tk.some(function (k) { return k.link; }); });
+    if (o.engine === null) this.sel = this.first();
+    this.need(); this.draw();
+  }
+  /* Text size of every message, again when the width changes. */
+  fit() {
+    const w = this.o.root.clientWidth, narrow = w > 0 && w < 360, self = this;
+    if (narrow === this.narrow) return;
+    this.narrow = narrow;
+    this.nodes.forEach(function (n, i) {
+      const sz = accvSize(self.o.data.messages[i], narrow);
+      n.p.style.fontSize = sz[0] + "px"; n.p.style.lineHeight = sz[1] + "px"; n.p.style.setProperty("--v-pill", (sz[1] - 5) + "px");
+    });
+  }
+  limit(l) { return this.o.t(l[0] === "min" ? "v_min" : "v_max", { v: this.o.num(l[1]) }); }
+  first() { const i = this.tok[this.sc].findIndex(function (k) { return k.link; }); return i < 0 ? null : i; }
+  go(i) {
+    if (i < 0 || i >= this.tok.length) return;
+    const was = this.on || this.busy;
+    this.stop(); this.sc = i; this.q = 0; this.hv = null; this.err = null;
+    this.sel = i || !this.o.engine ? this.first() : null;
+    if (was) this.play(i, 0); else { this.need(); this.draw(); }
+  }
+  /* History of the linked entities: one request, only for what is shown, kept for 15 minutes. */
+  async need() {
+    const self = this, ids = [], now = Date.now();
+    this.tok[this.sc].forEach(function (k) {
+      if (!k.link || ids.indexOf(k.link.entity_id) >= 0) return;
+      const h = self.hist[k.link.entity_id];
+      if (!h || now - h.at > ACCV_HIST_MS) ids.push(k.link.entity_id);
+    });
+    if (!ids.length) return;
+    /* an old chart stays until the new one is here */
+    ids.forEach(function (id) { const old = self.hist[id]; self.hist[id] = { at: now, start: old ? old.start : 0, v: old ? old.v : null }; });
+    let h = {}, end = now, at = now;
+    try { const r = await this.o.history(ids); h = r.data; at = end = r.at; } catch (e) { at = now - ACCV_HIST_MS + 60000; /* shown as no history, asked again in a minute */ }
+    const start = end - ACCV_DAY;
+    ids.forEach(function (id) { self.hist[id] = { at: at, start: start, v: accvBuckets(h[id] || [], start, end, ACCV_BARS) }; });
+    this.draw();
+  }
+  mediaStop(id) {
+    Promise.resolve(this.o.hass().callService("media_player", "media_stop", { entity_id: id })).catch(function () {});
+  }
+  stop() {
+    this.run++;
+    if (this.audio) this.audio.pause();
+    if (this.timer) { cancelAnimationFrame(this.timer); this.timer = 0; }
+    clearTimeout(this.wait);
+    const sp = this.o.speakers[this.out];
+    if (sp.id && (this.on || this.busy)) this.q = 0;
+    /* only what the coach started: not the music that was playing while the voice was being prepared */
+    if (sp.id && this.sent) this.mediaStop(sp.id);
+    this.sent = false; this.on = false; this.busy = false; this.gap = false;
+  }
+  async play(i, from) {
+    this.stop();
+    const run = this.run, o = this.o, sp = o.speakers[this.out], self = this, text = o.data.messages[i];
+    this.sc = i; this.q = sp.id ? 0 : from; this.sel = null; this.hv = null; this.err = null; this.busy = true;
+    if (!sp.id) accvLive.forEach(function (v) { if (v !== self && (v.on || v.busy) && !v.o.speakers[v.out].id) { v.stop(); v.draw(); } });
+    this.need(); this.draw();
+    if (!this.audio) this.audio = new Audio();
+    const audio = this.audio;
+    /* The tap must start the player at once, or phones refuse to play after the download. */
+    if (!sp.id && !this.unlocked) { audio.src = ACCV_SILENCE; Promise.resolve(audio.play()).catch(function () {}); this.unlocked = true; }
+    try {
+      const clip = await accvLoad(o.hass(), o.engine, o.language, text);
+      if (run !== this.run) return;
+      this.info[i] = clip;
+      if (i + 1 < this.tok.length) accvLoad(o.hass(), o.engine, o.language, o.data.messages[i + 1]).then(function (c) { self.info[i + 1] = c; }).catch(function () {});
+      if (sp.id) {
+        this.sent = true;
+        await o.hass().callService("tts", "speak", { media_player_entity_id: sp.id, message: text, language: o.language, cache: true }, { entity_id: o.engine }, false);
+        /* stopped while the speaker was being called: the message must not start later */
+        if (run !== this.run) { if (!this.on && !this.busy) this.mediaStop(sp.id); return; }
+        /* the clock starts when the speaker says it is playing, or after 4 seconds */
+        const t0 = Date.now();
+        while (run === this.run && Date.now() - t0 < 4000 && (o.hass().states[sp.id] || {}).state !== "playing") await accDelay(100);
+        if (run !== this.run) return;
+        const began = performance.now();
+        this.clock = function () { return (performance.now() - began) / 1000 / clip.duration; };
+        this.wait = setTimeout(function () { self.done(run); }, clip.duration * 1000);
+      } else {
+        audio.onended = null; audio.onpause = null;
+        audio.src = clip.url;
+        audio.currentTime = from * clip.duration;
+        await audio.play();
+        if (run !== this.run) return;
+        this.clock = function () { return audio.currentTime / (isFinite(audio.duration) && audio.duration > 0 ? audio.duration : clip.duration); };
+        /* events and not the animation, which stops when the page is hidden */
+        audio.onended = function () { self.done(run); };
+        /* paused by the phone: a call, the headphones, the media keys */
+        audio.onpause = function () { if (run === self.run && self.on && !audio.ended) { self.stop(); self.draw(); } };
+        if (audio.ended) { this.on = true; this.done(run); return; }
+      }
+      this.busy = false; this.on = true;
+      this.frame();
+    } catch (e) {
+      if (run !== this.run) return;
+      this.sent = false; this.stop(); this.q = 0; this.err = accErrText(e); this.draw();
+    }
+  }
+  /* One animation frame: only while the voice speaks and the page is visible. */
+  frame() {
+    const self = this, run = this.run;
+    cancelAnimationFrame(this.timer); this.timer = 0;
+    if (!this.on || this.gap) return;
+    this.q = Math.min(1, this.clock());
+    this.follow(); this.draw();
+    if (!document.hidden) this.timer = requestAnimationFrame(function () { if (run === self.run) self.frame(); });
+  }
+  /* A message is over: the next one, or the end. */
+  done(run) {
+    if (run !== this.run) return;
+    const self = this, more = this.sc + 1 < this.tok.length;
+    this.sent = false; this.stop(); /* the speaker is already silent */
+    const mine = this.run;
+    this.q = 1; this.sel = null;
+    if (more) {
+      this.on = true; this.gap = true;
+      this.wait = setTimeout(function () { if (mine === self.run) self.play(self.sc + 1, 0); }, this.o.speakers[this.out].id ? 900 : 500);
+    }
+    this.draw();
+  }
+  /* The chart of a number stays for about three seconds after it is said. */
+  follow() {
+    const tm = this.tim[this.sc], tk = this.tok[this.sc], d = this.info[this.sc].duration;
+    let hit = null;
+    for (let j = 0; j < tk.length; j++) if (tk[j].link && this.q >= tm[j][0] && (this.q - tm[j][1]) * d < 3) hit = j;
+    this.sel = hit;
+  }
+  draw() {
+    if (this.dead) return;
+    const self = this, o = this.o, t = o.t, L = this.tok[this.sc], tm = this.tim[this.sc], live = this.on || this.q > 0, act = this.on || this.busy;
+    const k = this.sel === null ? null : L[this.sel], link = k && k.link, hist = link ? this.hist[link.entity_id] : null, H = hist ? hist.v : null;
+    this.nodes.forEach(function (n, i) {
+      const cur = i === self.sc;
+      n.p.style.visibility = cur ? "visible" : "hidden"; n.p.setAttribute("aria-hidden", String(!cur));
+      if (!cur) return;
+      n.list.forEach(function (x, j) {
+        if (L[j].link) { x.setAttribute("aria-pressed", String(self.sel === j)); return; }
+        const c = !live ? "" : self.q >= tm[j][1] ? "" : self.q >= tm[j][0] ? "now" : "todo";
+        if (x.className !== c) x.className = c;
+      });
+    });
+    const chart = !!(link && H && H.some(function (v) { return v !== null; }));
+    const known = chart ? H.filter(function (v) { return v !== null; }) : [];
+    const show = function (v) { const u = o.unit(link.entity_id); return o.num(v, Math.abs(v) < 100 ? 1 : 0) + (u ? " " + u : ""); };
+    let l1, l2, alt = t("v_msg");
+    if (link) {
+      l1 = o.name(link.entity_id);
+      l2 = H === null ? t("v_loading") : !chart ? t("v_nohist") : t("v_24h") + (link.limit ? ", " + this.limit(link.limit) : "");
+      alt = chart ? t("v_bars", { name: l1, min: show(Math.min.apply(null, known)), max: show(Math.max.apply(null, known)) }) : l1 + ", " + l2;
+      if (chart && this.hv !== null) {
+        const v = H[this.hv];
+        l1 = v === null ? "--" : show(v);
+        l2 = this.hv === ACCV_BARS - 1 ? t("v_now") : o.time(hist.start + (this.hv + 0.5) * ACCV_DAY / ACCV_BARS);
+      }
+    } else {
+      const sec = this.info[this.sc] ? this.info[this.sc].duration : accvGuess(o.data.messages[this.sc]);
+      const left = Math.max(0, Math.round(sec * (1 - (this.q >= 1 ? 0 : this.q)))), mm = Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
+      l1 = t("v_msg"); l2 = this.busy ? t("v_prep") : live && this.q < 1 ? t("v_left", { t: mm }) : this.info[this.sc] ? mm : t("v_about", { t: mm });
+    }
+    if (this.err) { l1 = t("v_msg"); l2 = t("v_err", { error: this.err }); }
+    const set = function (s, v) { const e = self.$(s); if (e.textContent !== v) e.textContent = v; };
+    this.$(".vlab").setAttribute("aria-live", act || this.hv !== null ? "off" : "polite");
+    set(".v1", l1); set(".v2", l2); this.$(".v2").classList.toggle("err", !!this.err);
+    this.$(".vbox").classList.toggle("chart", chart);
+    this.$(".vbox").style.visibility = o.engine === undefined || (o.engine === null && !link) ? "hidden" : "";
+    if (this.alt !== alt) { this.alt = alt; this.$(".vbars").setAttribute("aria-label", alt); }
+    this.line.style.opacity = "0";
+    if (chart) {
+      const vals = known.concat(link.limit ? [link.limit[1]] : []);
+      let lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+      if (hi - lo < 1e-6) { lo -= 1; hi += 1; }
+      lo -= (hi - lo) * 0.35;
+      const y = function (v) { return 8 + (v - lo) / (hi - lo) * 84; };
+      this.bars.forEach(function (b, i) {
+        const v = H[i], h = v === null ? 2 : y(v);
+        b.style.top = (92 - h).toFixed(1) + "px"; b.style.height = h.toFixed(1) + "px";
+        b.className = v === null ? "" : self.hv === i ? "hov" : accvBeyond(v, link.limit) ? "warn" : "ok";
+      });
+      if (link.limit) { this.line.style.top = (91 - y(link.limit[1])).toFixed(1) + "px"; this.line.style.opacity = ".7"; }
+    } else {
+      const p = this.info[this.sc] ? this.info[this.sc].peaks : accvFakePeaks(o.data.messages[this.sc]);
+      this.bars.forEach(function (b, i) {
+        const h = link || !o.engine ? 2 : Math.max(6, p[i] * 86);
+        b.style.top = (46 - h / 2).toFixed(1) + "px"; b.style.height = h.toFixed(1) + "px";
+        b.className = live && i / ACCV_BARS < self.q ? "ok" : "";
+      });
+    }
+    const pb = this.$(".vplay");
+    pb.hidden = !o.engine;
+    if (pb._a !== act) { pb._a = act; pb.innerHTML = this.icon(act ? ACCV_IC.stop : ACCV_IC.play, 32); }
+    pb.setAttribute("aria-label", t(act ? "v_stop" : "v_play")); pb.classList.toggle("busy", this.busy);
+    const sb = this.$(".vspk"); sb.hidden = !o.engine || o.speakers.length < 2;
+    set(".vspk span", o.speakers[this.out].name); sb.setAttribute("aria-label", t("v_spk", { name: o.speakers[this.out].name }));
+    const n = this.tok.length, lead = o.data.summary === false ? 0 : 1, tips = n - lead;
+    this.$(".vtrk").querySelectorAll("b").forEach(function (b, i) { b.style.width = (i < self.sc ? 100 : i > self.sc ? 0 : self.on ? self.q * 100 : 100) + "%"; });
+    set(".vnav span", this.sc >= lead ? t("v_tip", { i: this.sc + 1 - lead, n: tips }) : tips > 1 ? t("v_sumn", { n: tips }) : tips === 1 ? t("v_sum1") : t("v_sum0"));
+    const a = this.$(".vprev"), z = this.$(".vnext");
+    a.disabled = this.sc === 0; z.disabled = this.sc === n - 1; a.setAttribute("aria-label", t("v_prev")); z.setAttribute("aria-label", t("v_next"));
+    this.$(".vnav").hidden = n < 2; this.$(".vtrk").hidden = n < 2;
+  }
+  /* "drop": the texts are gone for good, so are their clips (unless another card shows them). */
+  destroy(drop) {
+    this.stop(); this.dead = true;
+    accvLive.delete(this);
+    document.removeEventListener("visibilitychange", this.onShow);
+    if (this.ro) this.ro.disconnect();
+    if (this.audio) { this.audio.onended = null; this.audio.onpause = null; this.audio.removeAttribute("src"); this.audio = null; }
+    if (!drop) return;
+    const used = [];
+    accvLive.forEach(function (v) { v.tok.forEach(function (x, i) { used.push(v.key(i)); }); });
+    for (let i = 0; i < this.tok.length; i++) if (used.indexOf(this.key(i)) < 0) accvForget(this.key(i));
+  }
+}
+
+/* Only in the page with the voice layout: the other layouts never see these rules. */
+const ACCV_CSS = `
+ha-card{--v-ac:var(--acc-color);--v-act:var(--acc-color);--v-acs:color-mix(in srgb,var(--acc-color) 18%,transparent);
+--v-sf:color-mix(in srgb,var(--primary-text-color) 6%,transparent);--v-sf2:color-mix(in srgb,var(--primary-text-color) 14%,transparent);--v-w:#ffb74d;--v-wt:#ffb74d;--v-ws:rgba(255,183,77,.18);--v-onw:#1b1b1b;--v-ona:#00202e;
+--v-sec:var(--secondary-text-color);--v-err:var(--error-color,#db4437);padding:15px}
+ha-card.light{--v-w:#b45500;--v-wt:#a14a00;--v-ws:rgba(230,115,0,.15);--v-onw:#fff}
+.voice{display:flex;flex-direction:column;gap:14px;color:var(--primary-text-color)}
+.voice button{font:inherit;color:inherit;cursor:pointer;border:0;margin:0;padding:0;background:none;touch-action:manipulation}
+.voice button:focus-visible,.hs:focus-visible,.refresh:focus-visible{outline:2px solid var(--primary-text-color);outline-offset:2px}
+.voice svg{display:block}
+.vtext{display:grid;font-weight:500;letter-spacing:-.2px;overflow-wrap:anywhere}
+.vmsg{grid-area:1/1;min-width:0}
+.vmsg span{transition:color .2s}.vmsg .now{color:var(--v-act)}.vmsg .todo{color:var(--secondary-text-color)}
+.voice .vnum{position:relative;display:inline-block;vertical-align:baseline;border-radius:10px;padding:0 8px;background:var(--v-acs);color:var(--v-act);font-weight:700;line-height:var(--v-pill,34px);white-space:nowrap;transition:background .3s,color .3s}
+.voice .vnum::after{content:"";position:absolute;inset:-5px -3px}
+.voice .vnum.warn{background:var(--v-ws);color:var(--v-wt)}
+.voice .vnum[aria-pressed=true]{background:var(--v-act);color:var(--ha-card-background,var(--card-background-color,#fff))}
+.voice .vnum.warn[aria-pressed=true]{background:var(--v-w);color:var(--v-onw)}
+.mark .vnum.warn::before{content:"▲";font-size:.6em;margin-right:5px;vertical-align:.2em}.mark .vnum.warn.min::before{content:"▼"}
+.vbox{background:var(--v-acs);border-radius:20px;padding:12px 14px 12px 12px;transition:background .4s}.vbox.chart{background:var(--v-sf)}
+.vtop{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding-left:4px}
+.vlab{min-width:0;flex:1}.v1{font-size:14px;line-height:20px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v2{font-size:12px;line-height:16px;color:var(--v-sec);overflow-wrap:anywhere}.v2.err{color:var(--v-err)}
+.voice .vspk{min-height:44px;max-width:45%;padding:0 4px 0 10px;display:flex;align-items:center;gap:6px;font-size:14px;font-weight:500}
+.vspk span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.vspk ha-icon{--mdc-icon-size:20px;flex:none}
+.vrow{display:flex;align-items:center;gap:14px;margin-top:6px}
+.voice .vplay{width:64px;height:64px;border-radius:32px;background:var(--v-ac);color:var(--v-ona);display:flex;align-items:center;justify-content:center;flex:none}
+.vplay.busy{animation:accvbusy 1s ease-in-out infinite alternate}@keyframes accvbusy{to{opacity:.45}}
+.vbars{position:relative;flex:1;height:92px;touch-action:pan-y;cursor:pointer}
+.vbars span{position:absolute;width:1.35%;border-radius:2px;background:var(--v-sf2);transition:top .55s cubic-bezier(.3,1.2,.5,1),height .55s cubic-bezier(.3,1.2,.5,1),background .3s}
+.vbars .ok{background:var(--v-act)}.vbars .warn{background:var(--v-w)}.vbars .hov{background:var(--primary-text-color)}
+.vbars i{position:absolute;left:0;right:0;border-top:2px dashed var(--primary-text-color);opacity:0;transition:opacity .4s,top .5s}
+.vtrk{display:flex;gap:6px}.vtrk span{flex:1;height:4px;border-radius:2px;background:var(--v-sf2);overflow:hidden}.vtrk b{display:block;height:4px;border-radius:2px;background:var(--v-ac)}
+.vnav{display:flex;gap:8px;align-items:center}.vnav span{flex:1;text-align:center;font-size:14px;line-height:20px;color:var(--secondary-text-color)}
+.voice .vnav button{width:64px;height:52px;border-radius:26px;background:var(--v-sf2);display:flex;align-items:center;justify-content:center;flex:none}.voice .vnav button:disabled{opacity:.35;cursor:default}
+.head{gap:12px;min-height:44px;padding:0;margin-bottom:14px}.hic{width:40px;height:40px;min-width:40px;background:var(--v-acs);color:var(--v-act)}.hic ha-icon{--mdc-icon-size:24px}
+.htitle{font-size:14px;font-weight:500;line-height:20px}.hsub{line-height:16px;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow-wrap:anywhere}.hsub.err{color:var(--v-err)}
+.hs{font:inherit;min-width:44px;min-height:44px;border:0;margin:0;padding:0;background:none;color:var(--primary-text-color);text-align:right;cursor:pointer;flex:none;max-width:40%}.hs:disabled{cursor:default}
+.hs b{display:block;font-size:30px;font-weight:500;line-height:32px}.hs span{display:block;font-size:12px;line-height:16px;font-weight:500}
+.refresh{width:44px;height:44px;min-width:44px;margin:0 -8px 0 -6px}
+.box{margin-bottom:0}
+@media (prefers-reduced-motion:reduce){.voice *,.refresh ha-icon{animation:none!important;transition:none!important}}
+`;
+
+/* ------------------------------------------------------------------ */
 /* Card                                                                */
 /* ------------------------------------------------------------------ */
 
@@ -679,7 +1390,7 @@ class AiCoachCard extends HTMLElement {
     if (!config || typeof config !== "object") throw new Error("Invalid configuration");
     const base = Object.assign({}, ACC_DEFAULTS, this._legacy ? { layout: "compact" } : {});
     this._c = Object.assign(base, config);
-    if (this._c.layout !== "compact") this._c.layout = "full";
+    if (ACC_LAYOUTS.indexOf(this._c.layout) < 0) this._c.layout = this._legacy ? "compact" : ACC_DEFAULTS.layout;
     this._key = accCardKey(this._c);
     this._built = false;
     this._sig = null;
@@ -688,6 +1399,10 @@ class AiCoachCard extends HTMLElement {
     this._error = null;
     this._lastAttempt = 0;
     this._unsubscribe();
+    this._dropVoice();
+    this._tts = undefined;
+    this._ttsSeen = "";
+    this._out = 0;
     if (this.isConnected) { this._build(); this._subscribe(); }
   }
 
@@ -697,12 +1412,14 @@ class AiCoachCard extends HTMLElement {
   connectedCallback() {
     accCards.add(this);
     if (!this._built && this._c) this._build();
+    else if (this._voice()) { this._sig = null; this._update(); }
     this._subscribe();
     const self = this;
     if (!this._timer) this._timer = setInterval(function () { self._tick(); }, 60000);
   }
   disconnectedCallback() {
     accCards.delete(this);
+    this._dropVoice();
     if (this._timer) { clearInterval(this._timer); this._timer = null; }
     this._unsubscribe();
   }
@@ -714,7 +1431,8 @@ class AiCoachCard extends HTMLElement {
     if (c.summary_entity || c.score_entity || c.tip1_entity) return "entities";
     return "builtin";
   }
-  _full() { return this._c.layout !== "compact"; }
+  _full() { return this._c.layout === "full"; }
+  _voice() { return !!this._c && this._c.layout === "voice"; }
   _sib() { return this._c.entity ? accSiblings(this._h, this._c.entity) : {}; }
   _lang() { return accLang(this._h); }
 
@@ -740,6 +1458,7 @@ class AiCoachCard extends HTMLElement {
   _build() {
     if (!this._c) return;
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+    if (this._voice()) { this._buildVoice(); return; }
     const c = this._c, lang = this._lang();
     let statsHtml = "";
     for (const s of this._stats()) {
@@ -804,6 +1523,10 @@ class AiCoachCard extends HTMLElement {
     this._sig = null;
     this._update();
     if (this._full() && this._c.graph_entity && Date.now() - this._lastGraph > 15 * 60000) this._fetchGraph();
+    if (this._player) {
+      if (this._player.sel !== null) this._player.need();
+      if (!this._tts && Date.now() - this._ttsAt > 15 * 60000) { this._ttsSeen = ""; this._findTts(); }
+    }
     this._maybeAuto();
   }
 
@@ -975,6 +1698,8 @@ class AiCoachCard extends HTMLElement {
     if (!h || !c || !root || !this._built) return;
     const lang = this._lang();
     const mode = this._mode();
+    const voice = this._voice();
+    if (voice) this._syncVoice();
     const r = this._result();
     const sib = mode === "coach" ? this._sib() : {};
     const spinning = !!(this._spinUntil && Date.now() < this._spinUntil && accContentSig(r) === this._spinSig);
@@ -990,6 +1715,7 @@ class AiCoachCard extends HTMLElement {
     let sig = JSON.stringify([r, running, error, blocker, lang, r ? Math.floor((Date.now() - r.t) / 60000) : 0]);
     for (const s of this._stats()) if (s.entity) sig += "|" + accVal(h, s.entity);
     if (c.graph_entity) sig += "|" + accVal(h, c.graph_entity);
+    if (voice) sig += "|" + this._dark();
     if (!force && sig === this._sig) return;
     this._sig = sig;
 
@@ -1008,7 +1734,8 @@ class AiCoachCard extends HTMLElement {
     let subText = accT(lang, "sub_ai"), subErr = false;
     if (running) subText += " " + ACC_DOT + " " + accT(lang, "sub_running");
     else if (error) { subText += " " + ACC_DOT + " " + accT(lang, "sub_failed"); subErr = true; }
-    else if (r && r.t) subText += " " + ACC_DOT + " " + accT(lang, "sub_updated", { ago: accAgo(lang, r.t) });
+    else if (r && r.t) subText += " " + ACC_DOT + " " + (voice ? accAgo(lang, r.t) : accT(lang, "sub_updated", { ago: accAgo(lang, r.t) }));
+    if (voice && subErr && r) subText += ": " + error;
     sub.textContent = subText;
     sub.className = "hsub" + (subErr ? " err" : "");
     const rb = root.getElementById("refresh");
@@ -1017,6 +1744,8 @@ class AiCoachCard extends HTMLElement {
     rb.className = "refresh" + (running ? " spin" : "");
     rb.title = accT(lang, "refresh");
     rb.setAttribute("aria-label", accT(lang, "refresh"));
+
+    if (voice) { this._updateVoice(r, sib, running, error, blocker); return; }
 
     /* score */
     const score = r && r.score !== null && r.score !== undefined ? Number(r.score) : null;
@@ -1038,18 +1767,7 @@ class AiCoachCard extends HTMLElement {
     const summary = r && r.summary ? r.summary : "";
     root.getElementById("sumbox").hidden = !summary;
     root.getElementById("summary").textContent = summary;
-    let msg = null, msgErr = false;
-    if (error) { msg = accT(lang, "msg_error", { error: error }); msgErr = true; }
-    else if (blocker && blocker !== "wait") msg = accT(lang, blocker);
-    else if (!r) {
-      const auto = mode === "builtin" && Number(c.update_interval) > 0 && !this.preview;
-      msg = accT(lang, running ? "msg_running" : (mode !== "builtin" || auto ? "msg_waiting" : "msg_first"));
-    }
-    root.getElementById("msgbox").hidden = !msg;
-    const me = root.getElementById("msg");
-    me.textContent = msg || "";
-    me.className = "msg" + (msgErr ? " err" : "");
-    root.getElementById("msgicon").setAttribute("icon", msgErr ? "mdi:alert-circle-outline" : (running ? "mdi:progress-clock" : "mdi:information-outline"));
+    this._message(r, running, error, blocker);
 
     /* statistics */
     for (const s of this._stats()) {
@@ -1093,6 +1811,205 @@ class AiCoachCard extends HTMLElement {
       gval.textContent = gv === null ? "--" : accFmtNum(lang, gv, Math.abs(gv) < 100 ? 1 : 0) + (unit ? " " + unit : "");
     }
   }
+
+  /* Error, notice or waiting text in its box. */
+  _message(r, running, error, blocker) {
+    const root = this.shadowRoot, lang = this._lang(), mode = this._mode();
+    let msg = null, msgErr = false;
+    if (error) { msg = accT(lang, "msg_error", { error: error }); msgErr = true; }
+    else if (blocker && blocker !== "wait") msg = accT(lang, blocker);
+    else if (!r) {
+      const auto = mode === "builtin" && Number(this._c.update_interval) > 0 && !this.preview;
+      msg = accT(lang, running ? "msg_running" : (mode !== "builtin" || auto ? "msg_waiting" : "msg_first"));
+    }
+    root.getElementById("msgbox").hidden = !msg;
+    const me = root.getElementById("msg");
+    me.textContent = msg || "";
+    me.className = "msg" + (msgErr ? " err" : "");
+    root.getElementById("msgicon").setAttribute("icon", msgErr ? "mdi:alert-circle-outline" : (running ? "mdi:progress-clock" : "mdi:information-outline"));
+  }
+
+  /* ---------------------------------------------------- voice layout */
+  _buildVoice() {
+    const c = this._c, lang = this._lang(), self = this;
+    this._dropVoice();
+    this.shadowRoot.innerHTML = "<style>" + ACC_CSS + ACCV_CSS + "</style>" +
+      '<ha-card style="--acc-color:' + accEsc(accColor(c.color)) + '">' +
+      '<div class="head"><div class="hic"><ha-icon icon="' + accEsc(c.icon || ACC_DEFAULTS.icon) + '"></ha-icon></div>' +
+      '<div class="ht"><div class="htitle">' + accEsc(c.name || accT(lang, "default_name")) + "</div>" +
+      '<div class="hsub" id="sub"></div></div>' +
+      '<button class="hs" id="vscore" type="button" hidden><b></b><span></span></button>' +
+      '<button class="refresh" id="refresh" type="button"><ha-icon icon="mdi:refresh"></ha-icon></button></div>' +
+      '<div class="box" id="msgbox" hidden><ha-icon id="msgicon" icon="mdi:information-outline"></ha-icon><div class="msg" id="msg"></div></div>' +
+      '<div class="voice" hidden></div></ha-card>';
+    const root = this.shadowRoot;
+    root.getElementById("refresh").addEventListener("click", function () { self._refresh(); });
+    root.getElementById("vscore").addEventListener("click", function () {
+      const id = self._scoreId();
+      if (id) self.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: id }, bubbles: true, composed: true }));
+    });
+    this._built = true;
+    this._builtLang = lang;
+    this._sig = null;
+    if (this._h) this._update();
+  }
+  _scoreId() {
+    const m = this._mode();
+    return m === "coach" ? this._sib().score || null : m === "entities" ? this._c.score_entity || null : null;
+  }
+  _dropVoice(gone) {
+    if (this._player) this._player.destroy(gone);
+    this._player = null;
+    this._playerSig = null;
+  }
+  _dark() { const t = this._h && this._h.themes; return !!(t && t.darkMode); }
+  /* Language of the texts: the server writes in its own, the built-in analysis in the one of the user. */
+  _speech() {
+    const h = this._h;
+    return (this._mode() !== "builtin" && h.config && h.config.language) || accLang(h);
+  }
+  /* The speech engine: asked once for the language, again now and then while there is none. */
+  async _findTts() {
+    const h = this._h, lang = this._speech();
+    if (!h || !h.callWS || this._ttsSeen === lang) return;
+    this._ttsSeen = lang;
+    this._ttsAt = Date.now();
+    let found = null;
+    const msg = { type: "tts/engine/list", language: lang };
+    if (h.config && h.config.country) msg.country = h.config.country;
+    try {
+      const r = await h.callWS(msg);
+      found = accvEngine(r && r.providers, this._c.tts_entity, lang);
+    } catch (e) { found = this._c.tts_entity ? { id: this._c.tts_entity, language: lang } : null; }
+    if (this._ttsSeen !== lang) return;
+    this._tts = found;
+    this._syncVoice();
+  }
+  /* What is said, and the numbers in it that belong to an entity. */
+  _messages(r) {
+    if (!r) return null;
+    const h = this._h, sib = this._mode() === "coach" ? this._sib() : {};
+    const links = function (id, i) {
+      const st = accState(h, id), all = st && st.attributes && st.attributes.links;
+      const list = Array.isArray(all) && Array.isArray(all[i]) ? all[i] : [];
+      return list.filter(function (l) { return l && accState(h, l.entity_id); }).map(function (l) {
+        const m = l.limit, ok = Array.isArray(m) && (m[0] === "min" || m[0] === "max") && typeof m[1] === "number" && isFinite(m[1]);
+        return { start: l.start, end: l.end, entity_id: l.entity_id, value: Number(l.value), limit: ok ? [m[0], m[1]] : null };
+      });
+    };
+    const out = { messages: [], links: [], summary: !!r.summary };
+    if (r.summary) { out.messages.push(String(r.summary)); out.links.push(links(sib.summary, 0)); }
+    (Array.isArray(r.tips) ? r.tips : []).slice(0, ACC_MAX_TIPS).forEach(function (t, i) { out.messages.push(String(t)); out.links.push(links(sib.tips, i)); });
+    return out.messages.length ? out : null;
+  }
+  /* The text is rebuilt only when the result or the way to say it changes: a new state of
+     Home Assistant must not interrupt the voice nor close the chart. */
+  _syncVoice() {
+    const root = this.shadowRoot, self = this, h = this._h;
+    if (!this.isConnected || !root || !this._built || !this._voice()) return;
+    this._findTts();
+    const r = this._result(), data = this._messages(r);
+    const what = JSON.stringify([data, this._mode() === "entities" || !r ? 0 : r.t]);
+    const sig = what + JSON.stringify([this._tts === undefined ? 0 : this._tts, this._lang()]);
+    if (sig === this._playerSig) return;
+    const last = this._player;
+    const place = last && this._playerWhat === what ? last.sc : 0;
+    this._dropVoice(this._playerWhat !== what);
+    this._playerSig = sig;
+    this._playerWhat = what;
+    const el = root.querySelector(".voice");
+    el.hidden = !data;
+    el.textContent = "";
+    if (!data) return;
+    const t = function (k, v) { return accT(self._lang(), k, v); };
+    const attr = function (id, k) { const st = accState(self._h, id); return st && st.attributes ? st.attributes[k] : null; };
+    const speakers = [{ id: null, name: t("v_here") }].concat(accList(this._c.speakers).map(function (id) {
+      return { id: id, name: attr(id, "friendly_name") || id };
+    }));
+    this._player = new AccvVoice({
+      root: root.querySelector("ha-card"), data: data, t: t, speakers: speakers, out: this._out,
+      onOut: function (i) { self._out = i; },
+      hass: function () { return self._h; },
+      num: function (v, d) { return accProfileNum(self._h, v, d); },
+      time: function (ms) { return accProfileTime(self._h, ms); },
+      name: function (id) { return attr(id, "friendly_name") || id; },
+      unit: function (id) { return attr(id, "unit_of_measurement") || ""; },
+      engine: this._tts === undefined ? undefined : this._tts ? this._tts.id : null,
+      language: this._tts ? this._tts.language : null,
+      history: function (ids) { return self._history(ids); }
+    });
+    if (place) this._player.go(place);
+    if (h) this._paint();
+  }
+  /* Last 24 hours of some sensors, kept for 15 minutes: the player can be rebuilt meanwhile. */
+  _history(ids) {
+    const key = ids.join(), now = Date.now(), all = this._hist || (this._hist = {});
+    for (const k of Object.keys(all)) if (now - all[k].at > ACCV_HIST_MS) delete all[k];
+    if (!all[key]) {
+      const h = this._h;
+      all[key] = { at: now, p: (async function () {
+        const resp = await h.callWS({ type: "history/history_during_period", start_time: new Date(now - ACCV_DAY).toISOString(),
+          end_time: new Date(now).toISOString(), entity_ids: ids, significant_changes_only: false, minimal_response: true, no_attributes: true });
+        const data = {};
+        for (const id of ids) data[id] = accvPoints(resp && resp[id]);
+        return { at: now, data: data };
+      })() };
+      all[key].p.catch(function () { delete all[key]; });
+    }
+    return all[key].p;
+  }
+  /* Readable tones from the real colours: themes and the colour option can be anything. */
+  _paint() {
+    const card = this.shadowRoot && this.shadowRoot.querySelector("ha-card");
+    if (!card || !this.isConnected) return;
+    const dark = this._dark();
+    card.classList.toggle("light", !dark);
+    const cv = document.createElement("canvas"), probe = document.createElement("span");
+    cv.width = cv.height = 1;
+    const cx = cv.getContext("2d", { willReadFrequently: true });
+    if (!cx) return;
+    card.appendChild(probe);
+    const rgb = function (css, fallback) {
+      probe.style.color = ""; probe.style.color = css;
+      cx.clearRect(0, 0, 1, 1); cx.fillStyle = "#000"; cx.fillStyle = getComputedStyle(probe).color; cx.fillRect(0, 0, 1, 1);
+      const d = cx.getImageData(0, 0, 1, 1).data;
+      return d[3] < 250 ? fallback : [d[0], d[1], d[2]];
+    };
+    const base = dark ? [28, 28, 28] : [255, 255, 255], ink = dark ? [225, 225, 225] : [33, 33, 33];
+    const ground = rgb("var(--ha-card-background, var(--card-background-color, rgb(" + base + ")))", base);
+    const text = rgb("var(--primary-text-color)", ink);
+    const tones = accvTones(rgb("var(--acc-color)", [3, 169, 244]), ground, text, rgb("var(--secondary-text-color)", ink),
+      rgb("var(--error-color, #db4437)", [219, 68, 55]), dark);
+    const band = rgb(this._bandColor || "var(--primary-text-color)", ink);
+    probe.remove();
+    const css = function (c) { return "rgb(" + c.map(Math.round).join(",") + ")"; };
+    card.style.setProperty("--v-act", css(tones.act));
+    card.style.setProperty("--v-ona", css(tones.on));
+    card.style.setProperty("--v-sec", css(tones.second));
+    card.style.setProperty("--v-err", css(tones.error));
+    card.style.setProperty("--v-band", css(accvInk(band, dark ? [255, 255, 255] : [0, 0, 0], [ground], 1)));
+    card.classList.toggle("mark", tones.mark);
+  }
+  /* Header and messages; the text and the voice belong to the player. */
+  _updateVoice(r, sib, running, error, blocker) {
+    const root = this.shadowRoot, lang = this._lang();
+    const score = r && r.score !== null && r.score !== undefined ? Number(r.score) : NaN;
+    const sb = root.getElementById("vscore");
+    sb.hidden = !isFinite(score);
+    if (isFinite(score)) {
+      const b = accBand(score), label = accT(lang, b.key);
+      sb.querySelector("b").textContent = String(Math.round(score));
+      sb.querySelector("span").textContent = label;
+      sb.querySelector("span").style.color = "var(--v-band)";
+      sb.setAttribute("aria-label", Math.round(score) + "/100, " + label);
+      sb.disabled = !this._scoreId();
+      this._bandColor = b.color;
+    }
+    /* with a previous result the error is in the subtitle and the text stays */
+    if (r) root.getElementById("msgbox").hidden = true;
+    else this._message(r, running, error, blocker);
+    this._paint();
+  }
 }
 
 /* Former compact card: same element, compact layout by default. */
@@ -1132,10 +2049,18 @@ function accFirstCoach(hass) {
 /* Visual editor                                                       */
 /* ------------------------------------------------------------------ */
 
+/* Defaults of a card configuration: the former compact card has its own layout. */
+function accDefaults(cfg) {
+  return Object.assign({}, ACC_DEFAULTS, cfg && cfg.type === "custom:" + ACC_LEGACY_TAG ? { layout: "compact" } : {});
+}
+function accLayout(cfg) {
+  return cfg && ACC_LAYOUTS.indexOf(cfg.layout) >= 0 ? cfg.layout : accDefaults(cfg).layout;
+}
+
 function accEditorSchema(lang, cfg) {
   const t = function (k) { return accT(lang, "ed_" + k); };
   const ent = function (name, domain) { return { name: name, selector: { entity: domain ? { domain: domain } : {} } }; };
-  const full = !cfg || cfg.layout !== "compact";
+  const layout = accLayout(cfg);
   const coach = !!(cfg && cfg.entity);
   const schema = [
     { name: "entity", selector: { entity: { filter: { integration: ACC_INTEGRATION, domain: "sensor" } } } },
@@ -1145,11 +2070,14 @@ function accEditorSchema(lang, cfg) {
       { name: "color", selector: { ui_color: { default_color: ACC_DEFAULTS.color } } }
     ] },
     { name: "layout", selector: { select: { mode: "box", options: [
+      { value: "voice", label: t("layout_voice") },
       { value: "full", label: t("layout_full") },
       { value: "compact", label: t("layout_compact") }
-    ] } } },
-    { name: "tips_name", selector: { text: {} } }
+    ] } } }
   ];
+  if (layout === "voice") {
+    schema.push(ent("tts_entity", "tts"), { name: "speakers", selector: { entity: { domain: "media_player", multiple: true } } });
+  } else schema.push({ name: "tips_name", selector: { text: {} } });
   if (!coach) {
     schema.push(
       { type: "expandable", name: "g_ai", flatten: true, title: t("g_ai"), icon: "mdi:creation-outline", schema: [
@@ -1173,7 +2101,7 @@ function accEditorSchema(lang, cfg) {
       ] }
     );
   }
-  if (full) {
+  if (layout === "full") {
     const stat = function (i) {
       const p = "stat" + i + "_";
       return { type: "expandable", name: "g_stat" + i, flatten: true, title: t("g_stat" + i), schema: [
@@ -1244,12 +2172,13 @@ class AiCoachCardEditor extends HTMLElement {
       form.computeHelper = function (s) { return accEditorHelper(accLang(self._hass), s.name); };
       form.addEventListener("value-changed", function (ev) {
         const cfg = Object.assign({}, self._config, ev.detail.value);
+        const base = accDefaults(cfg);
         for (const k of Object.keys(cfg)) {
           const v = cfg[k];
           /* keep the YAML minimal: drop empty values and values equal to the defaults */
-          if (v === "" || v === undefined || v === null || (Array.isArray(v) && !v.length) || v === ACC_DEFAULTS[k]) delete cfg[k];
+          if (v === "" || v === undefined || v === null || (Array.isArray(v) && !v.length) || v === base[k]) delete cfg[k];
         }
-        const relayout = (cfg.layout || "full") !== (self._config.layout || "full") || !cfg.entity !== !self._config.entity;
+        const relayout = accLayout(cfg) !== accLayout(self._config) || !cfg.entity !== !self._config.entity;
         self._config = cfg;
         if (relayout) self._form.schema = accEditorSchema(accLang(self._hass), cfg);
         self.dispatchEvent(new CustomEvent("config-changed", { detail: { config: cfg }, bubbles: true, composed: true }));
@@ -1259,7 +2188,7 @@ class AiCoachCardEditor extends HTMLElement {
     }
     this._form.hass = this._hass;
     this._form.schema = accEditorSchema(accLang(this._hass), this._config);
-    this._form.data = Object.assign({}, ACC_DEFAULTS, this._config);
+    this._form.data = Object.assign(accDefaults(this._config), this._config);
   }
 }
 

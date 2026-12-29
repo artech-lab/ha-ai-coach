@@ -8,7 +8,7 @@ const CARD = path.join(ROOT, "custom_components", "ai_coach", "frontend", "ai-co
 
 const ICON_NAMES = ["mdiRobot", "mdiRobotOutline", "mdiRefresh", "mdiHomeThermometer", "mdiHeartPulse", "mdiThermometer",
   "mdiMoleculeCo2", "mdiWaterPercent", "mdiChevronRight", "mdiInformationOutline", "mdiAlertCircleOutline",
-  "mdiProgressClock", "mdiLightningBolt", "mdiChartBoxOutline", "mdiSolarPower", "mdiCounter"];
+  "mdiProgressClock", "mdiSpeaker", "mdiLightningBolt", "mdiChartBoxOutline", "mdiSolarPower", "mdiCounter"];
 const ICONS = {};
 for (const n of ICON_NAMES) ICONS["mdi:" + n.slice(3).replace(/[A-Z]/g, (c, i) => (i ? "-" : "") + c.toLowerCase())] = mdi[n];
 
@@ -17,8 +17,11 @@ const THEMES = {
   light: "--primary-color:#03a9f4;--primary-text-color:#212121;--secondary-text-color:#727272;--card-background-color:#ffffff;--divider-color:rgba(0,0,0,.12);--warning-color:#ffa600;--error-color:#db4437;background:#fafafa;"
 };
 
+/* The colour names of the card, as Home Assistant defines them. */
+const COLORS = "--red-color:#f44336;--purple-color:#9c27b0;--light-blue-color:#03a9f4;--cyan-color:#00bcd4;--teal-color:#009688;--green-color:#4caf50;" +
+  "--light-green-color:#8bc34a;--yellow-color:#ffeb3b;--amber-color:#ffc107;--orange-color:#ff9800;--deep-orange-color:#ff5722;--indigo-color:#3f51b5;";
 const page = (theme, width) => `<!doctype html><html><head><meta charset="utf-8"><style>
-body{margin:0;padding:20px;font-family:Roboto,Inter,"DejaVu Sans",sans-serif;-webkit-font-smoothing:antialiased;${THEMES[theme]}}
+body{margin:0;padding:20px;font-family:Roboto,Inter,"DejaVu Sans",sans-serif;-webkit-font-smoothing:antialiased;${COLORS}${THEMES[theme]}}
 #host{width:${width || 430}px}</style></head><body><div id="host"></div><script>
 const ICONS = ${JSON.stringify(ICONS)};
 customElements.define("ha-card", class extends HTMLElement { constructor(){ super(); this.attachShadow({mode:"open"}).innerHTML =
@@ -115,4 +118,115 @@ const CARDS_IT = {
   wellbeing: Object.assign({}, CARDS.wellbeing, { name: "Benessere", tips_name: "Consigli di benessere" })
 };
 
-module.exports = { ROOT, CARD, page, demoStates, demoHistory, CARDS, CARDS_IT, RESULTS };
+/* Links as the integration writes them: [text of the number, entity, value, limit]. */
+function link(text, ...numbers) {
+  return numbers.map(([s, entity_id, value, limit]) => {
+    const start = text.indexOf(s);
+    if (start < 0) throw new Error("not in the text: " + s);
+    return Object.assign({ start, end: start + s.length, entity_id, value }, limit ? { limit } : {});
+  });
+}
+const CO2 = "sensor.living_room_co2", TEMP = "sensor.home_temperature", RH = "sensor.home_humidity";
+const LIMITS = { [CO2]: ["max", 1000], [RH]: ["max", 60] };
+const COMFORT_NUMBERS = {
+  en: [[["1,180 ppm", CO2, 1180], ["24.6 °C", TEMP, 24.6], ["58 %", RH, 58]], [["1,180 ppm", CO2, 1180]], [["24.6 °C", TEMP, 24.6]], [["58 %", RH, 58]]],
+  it: [[["1.180 ppm", CO2, 1180], ["24,6 °C", TEMP, 24.6], ["58 %", RH, 58]], [["1.180 ppm", CO2, 1180]], [["24,6 °C", TEMP, 24.6]], [["58 %", RH, 58]]]
+};
+for (const lang of ["en", "it"]) {
+  const r = RESULTS[lang].comfort;
+  r.links = [r.summary, ...r.tips].map((text, i) => link(text, ...COMFORT_NUMBERS[lang][i].map((n) => [...n, LIMITS[n[1]]])));
+}
+
+/* Runs in the page: a simulated Home Assistant with one coach and the card on it.
+   o: lang, dark, tag, config, result, states, history ("day", "none" or "error"), tts ("ok", "fail", "none"),
+   mode ("coach", "helpers", "builtin"). Everything it was asked is in window.ha.log. */
+function mount(o) {
+  const now = Date.now(), H = 3600000;
+  const ha = window.ha = { log: { ws: [], api: [], services: [], more: [] }, states: Object.assign({}, o.states), entities: {}, tts: o.tts || "ok" };
+  const add = (domain, role, state, attributes) => {
+    const id = domain + ".ai_coach_demo_" + role;
+    ha.entities[id] = { entity_id: id, platform: "ai_coach", device_id: "dev", translation_key: role };
+    ha.states[id] = { state: String(state), attributes: attributes || {} };
+    return id;
+  };
+  ha.publish = (r, extra) => {
+    const x = Object.assign({ running: false, error: null }, extra);
+    if (r) {
+      add("sensor", "score", r.score === null ? "unknown" : r.score);
+      add("sensor", "confidence", r.confidence);
+      add("sensor", "summary", r.summary.slice(0, 255), Object.assign({ text: r.summary }, r.links ? { links: r.links.slice(0, 1) } : {}));
+      add("sensor", "tips", r.tips.length, Object.assign({ tips: r.tips }, r.links ? { links: r.links.slice(1) } : {}));
+    } else for (const k of ["score", "confidence", "summary", "tips"]) add("sensor", k, "unknown");
+    add("sensor", "last_analysis", r ? new Date(now - (r.ago || 0) * 60000).toISOString() : "unknown", { error: x.error });
+    add("binary_sensor", "analysing", x.running ? "on" : "off");
+    add("button", "run_analysis", "unknown");
+  };
+  /* a humming voice, 14 characters a second */
+  const wav = (text) => {
+    const rate = 8000, n = Math.round(text.length / 14 * rate), b = new DataView(new ArrayBuffer(44 + n * 2));
+    const w = (at, s) => [...s].forEach((c, i) => b.setUint8(at + i, c.charCodeAt(0)));
+    w(0, "RIFF"); b.setUint32(4, 36 + n * 2, true); w(8, "WAVEfmt "); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
+    b.setUint32(24, rate, true); b.setUint32(28, rate * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); w(36, "data"); b.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) {
+      const c = text[Math.floor(i / n * text.length)], a = /[\s.,:]/.test(c) ? 0.02 : /[aeiou]/i.test(c) ? 0.5 : 0.2;
+      b.setInt16(44 + i * 2, Math.sin(i / rate * 6.28 * (120 + c.charCodeAt(0) % 40)) * a * 16000, true);
+    }
+    return URL.createObjectURL(new Blob([b.buffer], { type: "audio/wav" }));
+  };
+  const day = (id) => {
+    const v = Number(o.states[id] && o.states[id].state) || 0, rows = [];
+    for (let i = 0; i <= 96; i++) {
+      const back = (96 - i) / 96, wave = Math.sin(i / 9) * 0.05 * back - 0.22 * back * (id.includes("co2") ? 1 : 0.4);
+      rows.push({ s: (v * (1 + wave)).toFixed(1), lu: (now - back * 24 * H) / 1000 });
+    }
+    return rows;
+  };
+  const calls = {
+    callWS: async (m) => {
+      ha.log.ws.push(m);
+      if (m.type === "history/history_during_period") {
+        if (o.history === "error") throw new Error("history");
+        const out = {};
+        for (const id of m.entity_ids) if (o.history !== "none") out[id] = day(id);
+        return out;
+      }
+      if (m.type === "tts/engine/list") return { providers: ha.tts === "none" ? [] : [{ engine_id: "tts.demo", supported_languages: [m.language] }] };
+      if (m.type === "frontend/get_user_data") return { value: o.stored || null };
+      return null;
+    },
+    callApi: async (method, path, data) => {
+      ha.log.api.push(data);
+      await new Promise((r) => setTimeout(r, ha.slow || 30));
+      if (ha.tts === "fail") throw { status_code: 500, body: { message: "engine offline" } };
+      return { path: wav(data.message), url: "http://unreachable.invalid/x" };
+    },
+    callService: async (domain, service, data, target) => {
+      ha.log.services.push({ call: domain + "." + service, data, target });
+      const id = data && data.media_player_entity_id;
+      if (service === "speak") setTimeout(() => { ha.states[id] = Object.assign({}, ha.states[id], { state: "playing" }); ha.push(); }, 150);
+    }
+  };
+  ha.push = () => {
+    ha.card.hass = Object.assign({ language: o.lang, locale: { language: o.lang, number_format: "language", time_format: "24" }, config: { language: o.lang },
+      states: Object.assign({}, ha.states), entities: Object.assign({}, ha.entities), devices: { dev: { name: "Coach" } }, areas: {},
+      user: { is_admin: true }, themes: { darkMode: o.dark } }, calls);
+  };
+  let config = Object.assign({}, o.config);
+  if (o.mode === "helpers") {
+    const r = o.result, set = (id, v) => { ha.states[id] = { state: String(v), attributes: {}, last_updated: new Date(now - 18 * 60000).toISOString() }; return id; };
+    Object.assign(config, { summary_entity: set("input_text.summary", r.summary), score_entity: set("input_number.score", r.score), confidence_entity: set("input_number.confidence", r.confidence) });
+    r.tips.forEach((t, i) => { config["tip" + (i + 1) + "_entity"] = set("input_text.tip" + (i + 1), t); });
+  } else if (o.mode !== "builtin") {
+    ha.publish(o.result, o.extra);
+    delete config.entities; delete config.topic;
+    config.entity = "sensor.ai_coach_demo_score";
+  }
+  const el = ha.card = document.createElement(o.tag || "ai-coach-card");
+  el.addEventListener("hass-more-info", (e) => ha.log.more.push(e.detail.entityId));
+  el.setConfig(config);
+  document.getElementById("host").replaceChildren(el);
+  ha.push();
+  window.card = el;
+}
+
+module.exports = { ROOT, CARD, page, demoStates, demoHistory, CARDS, CARDS_IT, RESULTS, link, mount };
